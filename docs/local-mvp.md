@@ -21,3 +21,6 @@ The command transport is a limited JSON/HTTP draft, not yet the full versioned p
 2. Use approved IdP/Workers OAuth Provider with separate resource/authorization boundary, secure consent and per-agent grants. Add connection revocation and expiry tests.
 3. Complete canonical protocol adapter and artifact, delegation, expiry sweep, pagination, audit retention/usage budget; test against Cloudflare free plan after owner approves deployment.
 4. Test documented provider connectivity with independently authenticated principals; keep unverified providers disabled. No claim that Dot/Muse/Grok/Duet can connect until tested.
+
+
+Delivery ownership: GitHub Actions only validates; production delivery will be configured in Cloudflare Workers Builds. Follow [Cloudflare delivery](cloudflare-delivery.md) when production acceptance gates pass. Do not connect the current local-only Worker for deployment.

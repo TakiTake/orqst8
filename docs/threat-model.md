@@ -4,7 +4,7 @@
 
 Internet-facing control plane; single authorized owner; third-party AI services and their connectors are untrusted with respect to instructions, model outputs, and supplied IDs. Git repository is a trusted desired-state source only after branch/review verification. Cloudflare, GitHub and IdP are trusted infrastructure with provider residual risks. Data sent to a vendor may be retained under its own terms. No production company secrets or regulated data in personal environment.
 
-Assets: identity grants, owner session, project content, Git code and artifacts, authorization policy, audit history, cost budget, service availability. Boundary transitions: browser→dashboard, connector→MCP/REST, AS→RS, adapter→Core, CI→reconciler, Core→external destinations. Use TLS, authenticated connections, server-side checks, audit, input limits.
+Assets: identity grants, owner session, project content, Git code and artifacts, authorization policy, audit history, cost budget, service availability. Boundary transitions: browser→dashboard, connector→MCP/REST, AS→RS, adapter→Core, Cloudflare publisher→reconciler, Core→external destinations. Use TLS, authenticated connections, server-side checks, audit, input limits.
 
 | Threat | Priority | Control | Residual / test |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Assets: identity grants, owner session, project content, Git code and artifacts,
 | Cross-vendor leakage | High | classification + destination allowlist, no internal/restricted data transfer in MVP | vendor retention, owner misclassification |
 | Malicious task delegation / infinite loop | High | depth/counter/global budget, least privilege, no self-approval, pause | count retries and subtasks; bounded test |
 | SSRF / hostile discovery documents | High | endpointRef resolver, HTTPS and approved hosts, block private/link-local/metadata, validate redirects and DNS/proxy behavior, bounded fetch | DNS rebinding and metadata parsing test |
-| Git supply chain / stolen CI secret | High | protected main, scoped env secrets, pinned actions, review policy changes, no fork secret | compromised owner remains root risk |
+| Git supply chain / stolen build credential | High | protected main, Cloudflare-scoped build credentials, no GitHub production secrets, pinned CI actions, review policy changes, disable non-production builds until isolated | compromised owner remains root risk |
 | Manifest tampering / stale sync | High | complete snapshot/hash, apply auth, CAS generation, tombstones | concurrency/failure tests |
 | Race / duplicate external action | High | lease/fencing, idempotency, outbox, uncertain delivery quarantine | cannot guarantee remote exactly-once |
 | XSS / UI CSRF / session theft | High | escape rendered content, sanitize Markdown, CSP, secure HttpOnly same-site cookies, CSRF checks and origin | security tests with hostile content |

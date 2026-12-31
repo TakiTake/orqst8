@@ -13,10 +13,13 @@
 ```mermaid
 flowchart TB
   U[Owner / Human] --> UI[Dashboard React + Vite]
-  Git[GitHub protected branch] --> CI[GitHub Actions validate and publish]
+  Git[GitHub repository] --> CI[GitHub Actions validate and test]
+  CI --> Review[Owner review / protected main]
+  Review --> CD[Cloudflare Workers Builds]
+  CD --> Release[Version upload / owner promotion]
   subgraph CF[Cloudflare]
     UI --> API[Dashboard Worker / Hono]
-    CI --> Recon[Reconciler / admin endpoint]
+    Release --> Recon[Reconciler / admin endpoint]
     API --> Core[Core commands + authorization]
     Recon --> Core
     AS[OAuth Authorization Worker] --> KV[(OAuth provider storage)]
@@ -49,7 +52,7 @@ flowchart TB
 | State | D1、短いトランザクション | DOを調停に利用、D1は正本 |
 | Artifacts | GitHubの固定commit/pathとハッシュ、短いテキスト結果 | R2 + 期限付きアクセス |
 | Delivery | Pull inbox、手動起動 | push delivery / Workflows / Queues |
-| Infra | Wrangler、GitHub Actions、必要に応じTerraform | 同左 |
+| Infra | Wrangler、GitHub Actions（CIのみ）、Cloudflare Workers Builds（CD）、必要に応じTerraform | 同左 |
 
 ドメイン費用節約のため workers.dev での公開HTTPSを候補とする。Cloudflare Accessを当該ホストで使えるかPoCで確認し、未成立時はOIDCログインへ切替。MCP endpointの前に対話型Accessログインを重ねない。OAuthの discovery/401/redirectが成立するルーティングを公開する。Coreの内部入口は外部公開しない。
 
@@ -62,7 +65,7 @@ flowchart TB
 | Connection / grant / token / invitation | OAuth storage + D1 identity registry |
 | Task / Event / Message / Artifact metadata | D1 |
 | Code / PR / immutable artifact | GitHub |
-| Master keys / deploy secrets | Workers Secrets / GitHub environment secrets |
+| Master keys / deploy secrets | Workers Secrets / Cloudflare Workers Builds secrets |
 
 設定と実行状態を混在させない。GitOpsロールバックは認証秘密・強制失効・タスク状態を巻き戻さない。
 

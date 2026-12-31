@@ -17,6 +17,7 @@ Cloudflare Native / GitOps / Protocol Agnostic
 | [Protocol Adapter](docs/protocol-adapter.md) | MCP/A2A/ALP/RESTの分離、変更手順 |
 | [Identity & Authorization](docs/identity.md) | OAuth、招待、権限、失効 |
 | [GitOps Reconciliation](docs/gitops.md) | PR、適用、ドリフト、復旧 |
+| [Cloudflare Delivery](docs/cloudflare-delivery.md) | Workers Builds、CD、昇格・マイグレーション |
 | [Threat Model](docs/threat-model.md) | 脅威と対策、残余リスク |
 | [MVP Roadmap](docs/roadmap.md) | 無料枠、段階的な開発、受入条件 |
 | [Provider Compatibility](docs/provider-compatibility.md) | 公式確認・報告・未検証の区別 |
