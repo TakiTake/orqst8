@@ -5,6 +5,8 @@ Cloudflare Native / GitOps / Protocol Agnostic
 設計ベースライン v0.1 — 2026-12-29  
 ステータス: ローカル MVP と Cloudflare 向け認証を実装。実環境未検証。
 
+[いま所有者が確認すること](docs/access-owner.md) · [Cloudflare Native 設計レビュー](docs/cloudflare-native.md) · [改訂ロードマップ](docs/roadmap.md)
+
 [初回リリース手順（所有者専用、CLI・iPhone）](docs/cloudflare-first-release.md) · [認証の実装範囲](docs/identity.md#implemented-cloudflare-profile)
 
 本番用は `npm run check:cloudflare`（確認済み ORQ_D1_ID が必要）。ローカル実行には以下の npm コマンドを使用してください。

@@ -10,6 +10,8 @@
 
 ## Logical architecture
 
+目標構成。実装済みの範囲は[認証プロファイル](identity.md#implemented-cloudflare-profile)を参照。所有者のログイン元は[Cloudflare Native レビュー](cloudflare-native.md)の提案であり、外部 MCP 用 AS と分離する。
+
 ```mermaid
 flowchart TB
   U[Owner / Human] --> UI[Dashboard React + Vite]
@@ -19,6 +21,8 @@ flowchart TB
   CD --> Release[Version upload / owner promotion]
   subgraph CF[Cloudflare]
     UI --> API[Dashboard Worker / Hono]
+    API -.->|owner code + PKCE| SaaS[Access for SaaS OIDC]
+    SaaS -.->|owner only| IdP[Cloudflare account + MFA]
     Release --> Recon[Reconciler / admin endpoint]
     API --> Core[Core commands + authorization]
     Recon --> Core
@@ -48,7 +52,7 @@ flowchart TB
 | Dashboard | Workers Static Assets + React/Vite/Tailwind | DO WebSocket hibernation |
 | API/Core | Hono on Workers + TypeScript; 内部Service Binding | 独立サービス |
 | OAuth | Workers OAuth Provider v1系、AS/RS分離、ライブラリ指定の永続化 | 外部IdP連携強化 |
-| Human login | Access + IdP（適用可能なホストのみ）、不可能ならASと同じ正規IdPのOIDC | 複数ユーザー |
+| Human login | Access for SaaS OIDC を先に検証。非互換なら Self-hosted Access の JWT 検証を別途設計 | 複数ユーザー |
 | State | D1、短いトランザクション | DOを調停に利用、D1は正本 |
 | Artifacts | GitHubの固定commit/pathとハッシュ、短いテキスト結果 | R2 + 期限付きアクセス |
 | Delivery | Pull inbox、手動起動 | push delivery / Workflows / Queues |

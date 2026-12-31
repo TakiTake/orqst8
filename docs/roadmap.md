@@ -1,21 +1,21 @@
 # Free-tier-first MVP roadmap
 
-## Cost target (USD, 2026-12-29 source check)
+## 2026-12-31 改訂案
 
-| Service | MVP | Reference free allowance / constraint |
+[公式根拠・費用・代替案](cloudflare-native.md) · [所有者が今行う確認](access-owner.md)
+
+現状は owner 用 OIDC と読み取り限定の機械認証をローカルで検証した段階。既存 Worker と D1 の準備は本人報告。公開・自動デプロイ・外部 Agent は保留。現在の実装と将来の受入条件を区別する。
+
+| 優先順 | 次の作業 | 次へ進む条件 |
 |---|---|---|
-| Workers | Dashboard/API/AS/RS | 100,000 requests/day; 10 ms CPU/invocation |
-| Static Assets | React SPA | static-only requests free; Worker invocation counts separately |
-| D1 | canonical state | 5M rows read/day, 100k rows written/day incl indexes, 5 GB total, 10 DBs |
-| KV | OAuth provider store if required | separate allowance; confirm actual reads/writes and provider storage requirements |
-| Workers Secrets | key storage | platform limits apply |
-| Access | human login candidate | verify Access plan/host eligibility; fallback OIDC |
-| DO / Workflows / Queues / R2 | not required | validate current terms if enabling |
-| LLM API / domain | not required | external subscriptions, API billing, domain, GitHub usage/IdP separate |
+| P0 所有者 | Cloudflare アカウント + MFA → Access SaaS OIDC のメタデータと本人限定ポリシーを確認 | Free のまま設定可能。互換性が不明ならここで止め、下記 P1 の検証設計だけに進む |
+| P1 認証検証 | 専用 callback で安全に sub を確認する手段を別 PR で用意。実 IdP で署名、鍵更新、nonce、S256 + Basic、aud、別人拒否、失効を試験 | 検証結果を記録しログ漏えいなし。非互換なら Self-hosted Access の独立検証へ。公開や保護の緩和で回避しない |
+| P2 閉じた初回リリース | 保護 main の CI → Workers Builds 候補 → 所有者の手動昇格。bootstrap、paused=1、データなしを維持 | 既存ルート、CPU、事前レート制限、秘密の扱い、拒否動作と復旧を確認。公開は別承認 |
+| P3 Core + GitOps | Cloudflare 側で active version と信頼済み SHA を結び、D1 で CAS、監査、差し戻し、予算停止を実装 | 古い版・不正 snapshot を拒否。権限削除と再適用、2 project の隔離、衝突、冪等性、復元後の失効を実証してから実データを検討 |
+| P4 個別接続 | 公式に対応が確認できる 1 client を隔離環境で検証。OAuth Provider v1 の AS/RS、最小 scope、機械の読み取りから開始 | 本人の同意と失効、共有 client 拒否、別 project 拒否。独立した 2 主体の実証まで複数 Agent 完成としない |
+| P5 運用拡張 | 実測した競合・滞留・成果物サイズに応じ DO、Workflows、Queues、R2 を個別判断 | 追加費用なし、重複・再試行・停止・期限の試験に合格。推論、通知、SDLC、A2A は別提案 |
 
-Sources: [references](references.md). Quotas are per-account where documented; other projects share budget. Free caps can reject requests. No guarantee of zero spend for external services. Workers Paid starts at $5/month per account per official pricing; additional metered costs possible. Require explicit owner decision before paid upgrade or external APIs.
-
-## Example load (conservative planning)
+## Example load (future scenario, not measured or implemented)
 
 4 agents, each polls once per 120 seconds *if supported*; 2 active dashboard hours per day at 30 seconds; 30 tasks/day at 20 logical calls/task. Estimate 2 Worker invocations/call (auth or internal calls) and 100 management/other invocations:
 (4 × 720 + 240 + 600) × 2 + 100 = 7,540 Worker invocations/day, about 7.5% of free quota. Actual MCP exchanges, AS checks, internal bindings, retries, cron and logs must be measured. Assume 25 rows read per logical call and 10 rows written per mutating task call: ~93,000 reads, ~6,000 writes/day, before OAuth, index amplification, and background work. Idle polling not logged as audit write per poll; sample health and update lastSeen no more than once per 5 minutes. No guarantee of these figures.
@@ -23,18 +23,6 @@ Sources: [references](references.md). Quotas are per-account where documented; o
 CPU 10 ms/request is the key constraint: auth, parsing, validation/cryptography may exceed it. Measure actual deployed requests incl cold starts/large valid inputs; CI validates YAML/schema without deployment credentials; Cloudflare-side trusted publisher sends the bounded snapshot after approved promotion, and the server still validates strict canonical JSON. Break work into bounded transactions, do not weaken authentication. If workload cannot fit, stop/limit features or ask owner to approve paid plan; don't use retries to bypass quotas.
 
 Budget: dashboard shows observed usage, warn at 60% and 80% of accounting budget; at 80% reject new nonessential tasks/dispatches, maintain owner stop/revocation while quota allows; if provider cap reached fail closed. Use exponential backoff+jitter, pull only when needed, ETag/cursors for UI, index project/status/assignee, no frequent full table scans. Rate limit before application where available. Provider spending caps may only cover certain products; separate limits for external APIs.
-
-## Phase plan
-
-| Phase | Scope | Acceptance / gate |
-|---|---|---|
-| 0 Compatibility spike | Local mock + MCP Inspector, one real connector if available; official docs/plan check; AS/RS and owner consent; measure Worker CPU/D1/KV | Connect via documented path, whoami, read-only task list, revoke and reject; no secrets/log leaks; record product/plan/region/version. If blocked, remain manual |
-| 1 Core + GitOps MVP | React dashboard, Hono Workers, D1, manifests, validation/reconcile, owner login, manual tasks/messages/review + mock | two projects; claim collision/idempotency/lease; PR→applied SHA; invalid/stale snapshot and removal deny; infra free-plan tests |
-| 2 Real Agents | MCP stateless server; REST fallback if documented; per-agent invitations, grants, permissions, connector test matrix | at least two distinct independently authenticated local agent principals can exchange tasks and result; verify each actual target provider separately; no unsupported claims |
-| 3 Orchestration | task delegation, approval, retry, cost & kill switch; optional DO/WebSocket, Workflows/Queues when necessary | no infinite loops, cancel/timeout, clear human approval, bounded cost, recovery drill |
-| 4 SDLC | scoped GitHub App, PR artifact links, CI callbacks; optional A2A/ALP Adapter | human-reviewed merge/deploy, stable core under adapter swap, external task mapping and conformance tests |
-
-Phase 1 can proceed without vendor connection. If only one real client works, document actual result; do not label phase 2 complete. A2A is not a prerequisite for MCP and ALP is not required for single-owner MVP.
 
 ## Proposed repository layout on implementation
 

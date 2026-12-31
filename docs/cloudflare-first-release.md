@@ -13,6 +13,8 @@ CLI は信頼できる端末で Node 24 とリポジトリの Wrangler を使用
 
 ## 2. 専用 D1 とローカル検証
 
+> 既存環境の方へ。本人報告では orqst8-production の migration と bootstrap は完了済み。以下の作成・適用・INSERT は再実行しない。Cloud Shell の再認証、Access の設定と停止条件は[所有者の次の作業](access-owner.md)を優先する。
+
 ```sh
 npx wrangler d1 list
 # 同名 DB が存在しない場合だけ
@@ -47,6 +49,8 @@ SELECT count(*) FROM machine_grants;
 paused=1、grant 0 件、プロジェクトなしが初期状態。bootstrap は適用済み Git SHA を意味しない。移行失敗時は候補を昇格せず履歴と実スキーマを比較。部分適用を手動で成功扱いにしない。
 
 ## 3. 所有者の OIDC
+
+> まず [Cloudflare Access の適合確認](access-owner.md)を行う。Google の登録は保留。以下は互換性と所有者 sub の確認後の一般手順。
 
 1. 信頼できる IdP で専用の confidential Web client を作成。認可コード、PKCE S256、scope openid、client_secret_basic、RS256、query での応答を有効にする。所有者だけにアプリを割り当て MFA を必須にする。ワイルドカードなしで予定 HTTPS origin に `/auth/callback` を足した URI を一つだけ登録。まだ公開しない。
 2. IdP の公式 discovery 情報から issuer（末尾スラッシュも一致）、authorization_endpoint、token_endpoint、jwks_uri を固定。所有者のこの client 向け sub を IdP 管理画面等で独立確認する。メール、表示名、初回訪問者から推定しない。確認できなければ停止。
