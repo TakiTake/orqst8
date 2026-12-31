@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "ui:build": "node scripts/ui-preview/build.mjs",
+    "ui:local": "npm run ui:build -- --local && wrangler dev --local --ip 127.0.0.1 --port 8791 --config .ui-preview/local/wrangler.json",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

@@ -45,6 +45,10 @@ Cloudflare Native / GitOps / Protocol Agnostic
 
 Gitは設定の唯一の正本。D1はランタイム状態と適用済み設定を保管し、OAuthトークンやタスクはGitOpsの対象外。外部エージェントを接続したり、Cloudflareにデプロイしたりする実装は本パッケージに含まない。
 
+## UI プレビュー
+
+[所有者限定の iPhone プレビュー](docs/ui-preview.md) · 手元では `npm run ui:local`。サンプル操作は再読み込みで消えます。
+
 ## ローカルMVP（Phase 1 の最初の実装）
 
 実装中のローカル専用プレビューです。実プロバイダー接続や本番デプロイはまだ行いません。Gitの実サービスManifestは全て無効のままです。ローカルDBには別途合成データだけを投入します。

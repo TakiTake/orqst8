@@ -1,1 +1,16 @@
 :root{font-family:Inter,system-ui,sans-serif;color:#e4e9f2;background:#101722;font-size:15px;line-height:1.5}*{box-sizing:border-box}main{max-width:1100px;margin:0 auto;padding:28px 20px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #354256;padding-bottom:22px}.brand{font-weight:800;font-size:40px;letter-spacing:-3px}.brand span{color:#6ce1b5}.tag,small{color:#93a3bd;font-size:12px;letter-spacing:.05em}section{background:#182233;border:1px solid #303f53;border-radius:12px;margin:18px 0;padding:20px}h1,h2{margin:0 0 14px}h2{font-size:20px}form,.toolbar,.buttons{display:flex;flex-wrap:wrap;align-items:end;gap:12px}label{display:grid;gap:5px;flex:1;min-width:120px}input,select,button{background:#101722;border:1px solid #3c5067;border-radius:7px;color:#e4e9f2;padding:10px;font:inherit}button{background:#245c51;border-color:#397c6b;cursor:pointer;font-weight:600}button:hover:not(:disabled){background:#377d69}button:disabled{opacity:.5;cursor:not-allowed}article{border-top:1px solid #303f53;margin-top:12px;padding:12px 0;overflow-wrap:anywhere}article p{color:#a5b3c6;margin:4px 0}article pre{white-space:pre-wrap;background:#101722;padding:12px;border-radius:6px}.badge{display:inline-block;background:#253f59;color:#b9dcff;border-radius:5px;padding:3px 8px;margin:4px 0 8px}.toolbar>div{display:grid;gap:5px}.error{position:sticky;bottom:15px;background:#572e39;padding:14px;border:1px solid #a85268;border-radius:8px}@media(max-width:600px){header{align-items:start;flex-direction:column}.toolbar>*{width:100%}main{padding:14px}form>button{width:100%}}
+
+/* Keep the dashboard usable on narrow screens and prevent iOS input zoom. */
+label > input, label > select { min-width: 0; width: 100%; }
+@media (max-width:600px) {
+  input,select { font-size:16px; }
+  .toolbar { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); }
+  .toolbar > label { min-width:0; }
+  .toolbar > div:nth-of-type(2) {
+    grid-column:1/-1; grid-template-columns:minmax(0, 1fr) auto;
+    align-items:center; overflow-wrap:anywhere;
+  }
+  .toolbar > div:nth-of-type(2) button { grid-area:1/2/3/3; }
+  .toolbar > button { padding-inline:4px; }
+  section { padding:16px; }
+}
