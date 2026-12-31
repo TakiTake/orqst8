@@ -39,3 +39,28 @@ Cloudflare Native / GitOps / Protocol Agnostic
 4. roadmap Phase 0 の公式機能確認と接続試験から着手する。
 
 Gitは設定の唯一の正本。D1はランタイム状態と適用済み設定を保管し、OAuthトークンやタスクはGitOpsの対象外。外部エージェントを接続したり、Cloudflareにデプロイしたりする実装は本パッケージに含まない。
+
+## ローカルMVP（Phase 1 の最初の実装）
+
+実装中のローカル専用プレビューです。実プロバイダー接続や本番デプロイはまだ行いません。Gitの実サービスManifestは全て無効のままです。ローカルDBには別途合成データだけを投入します。
+
+```sh
+npm ci
+npm run init:local
+npm run dev
+```
+
+ブラウザで表示された localhost:8787 を開き、`.dev.vars` 内の `DEV_TOKENS` から owner または local-mock / local-reviewer / local-isolated の各トークンでログインします。トークンは開発専用で、ブラウザの永続ストレージやGitに保存しません。
+
+Ownerで `default` プロジェクトにTask作成 → local-mockでClaim/Start/Submit → ownerまたはlocal-reviewerでReview。異なるProjectへのアクセス拒否、リース競合、再送の冪等性、Pauseも確認できます。
+
+```sh
+python -m pip install -r tests/requirements.txt
+python tests/validate_manifests.py
+python scripts/build-snapshot.py > /tmp/orqst8-snapshot.json
+npm run typecheck
+npm run build
+npm test
+```
+
+[実装状況・セキュリティ境界・次の作業](docs/local-mvp.md) を参照してください。Cloudflareアカウントや有料サービスはこのローカル実行に不要です。

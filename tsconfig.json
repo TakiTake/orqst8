@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler",
+    "strict": true, "noEmit": true, "jsx": "react-jsx",
+    "types": ["@cloudflare/workers-types", "vite/client"],
+    "skipLibCheck": true, "resolveJsonModule": true
+  },
+  "include": ["apps", "packages", "contracts", "vite.config.ts", "tests/*.test.ts"]
+}

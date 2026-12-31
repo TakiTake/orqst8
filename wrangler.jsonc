@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "orqst8-local",
+  "main": "apps/api-worker/src/index.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "ORQ_ENV": "local" },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "single-page-application" },
+  "d1_databases": [{
+    "binding": "DB", "database_name": "orqst8-local", "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "infra/migrations"
+  }]
+}
