@@ -27,3 +27,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - name: Bundle isolated Worker with ephemeral CI-only database identifier
+        run: ORQ_D1_ID=$(node -p 'crypto.randomUUID()') npm run check:cloudflare
+        env:
+          WRANGLER_SEND_METRICS: "false"

@@ -1,9 +1,5 @@
-export interface Actor { id: string; kind: "human" | "agent" }
-export interface Env { DB: D1Database; ASSETS: Fetcher; ORQ_ENV?: string; DEV_TOKENS?: string }
-const bytes = new TextEncoder();
-export async function sha256(value: string) {
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes.encode(value)))].map(b => b.toString(16).padStart(2,"0")).join("");
-}
+import { sha256, type Actor, type Env as Base } from "./shared";
+export interface Env extends Base { DEV_TOKENS?: string }
 function equal(a: string, b: string) {
   let diff = a.length ^ b.length;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ (b.charCodeAt(i) || 0);
