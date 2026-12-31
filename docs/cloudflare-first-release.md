@@ -1,5 +1,7 @@
 # orqst8 初回リリース手順（所有者専用）
 
+> 既存 Access SaaS アプリで sub が未確定なら、まず [隔離した検証手順](verify-access.md)に進む。既存 Worker は非公開・停止中のまま。D1 の再初期化はしない。以下の設定や公開は別途承認後。
+
 専用 Free アカウントに既存の Worker **orqst8** がある前提。以下は未実施。各段階で所有者が承認し、対象や表示が違えば中止。公開を伴う作業は最後に独立して判断する。ローカルの `wrangler.local.jsonc`、`.dev.vars`、`infra/local-fixture.sql` をリモートに使わない。
 
 CLI は信頼できる端末で Node 24 とリポジトリの Wrangler を使用。iPhone は [Dashboard](https://dash.cloudflare.com/) で専用アカウントを選択し、必要なら Safari の「デスクトップ用Webサイトを表示」を使う。長い SQL の分割貼付や秘密値の共有は避け、CLI 必須箇所は端末を利用できるまで保留。MCP は不要。
@@ -87,7 +89,7 @@ paused=1、grant 0 件、プロジェクトなしが初期状態。bootstrap は
 ## 5. 手動昇格と公開ゲート
 
 1. 保護された main の最新 SHA との一致、CI、DB、既存の接続先がないことを再確認。承認した版だけを Deployments → Deploy version で 100% に指定。CLI なら `npx wrangler versions deploy "${VERSION_ID}@100%" --name orqst8`。Version URL は本番 DB に届くため試験用に開けない。
-2. **公開は別承認**。専用ドメイン管理、認可前のログイン連打と JWKS 取得に対するレート制限、クエリ・Cookie・Authorization のログ抑止、Free 内の運用、IdP の失効手順を確認。条件が揃わなければ非公開のまま。まず隔離した検証環境またはアクセス制限下で確認する。承認後のみ Settings → Domains & Routes → Add → Custom Domain で登録済み origin の専用ホストを指定。DNS 競合や料金表示で中止。別環境には別 DB・client・secret を用意する。
+2. **公開は別承認**。趣味用途の初期候補は既存アカウントの [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/)。別アカウントからのゾーン移管は不要。現行の本番生成設定は workers_dev=false を維持しており、この検証では変更しない。実際に開く前に、専用 origin と完全一致する callback、再デプロイ時の URL 設定、Browser Integrity Check の影響、レート制限、ログ保護、Free 予算、失効と復旧を別 PR でレビューする。条件が揃うまでは非公開。
 3. Safari のプライベートタブでログイン前にデータが出ないこと、所有者だけログインできること、bootstrap と停止中の表示、ログアウト後に再読込して再ログインが必要なことを確認。別ユーザーは拒否。Cookie は HttpOnly、Secure、SameSite=Lax。セッションは最長15分、IdP 側ログアウトとは独立。次の匿名チェックは両方 401 を期待する。
 
 ```sh

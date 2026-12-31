@@ -6,12 +6,13 @@
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && node --test tests/access.test.mjs",
     "dev": "npm run build && wrangler dev --config wrangler.local.jsonc --local --ip 127.0.0.1",
     "db:local": "wrangler d1 migrations apply orqst8-local --config wrangler.local.jsonc --local",
     "init:local": "node scripts/init-local.mjs && npm run db:local && wrangler d1 execute orqst8-local --config wrangler.local.jsonc --local --file infra/local-fixture.sql",
     "build:cloudflare": "node scripts/production-config.mjs && vite build --mode cloudflare --outDir ../../dist-cloudflare",
-    "check:cloudflare": "npm run build:cloudflare && wrangler deploy --dry-run --config wrangler.production.jsonc"
+    "check:cloudflare": "npm run build:cloudflare && wrangler deploy --dry-run --config wrangler.production.jsonc",
+    "verify:access": "bash scripts/verify-access.sh"
   },
   "dependencies": {
     "hono": "^4.0.0",

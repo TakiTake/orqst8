@@ -13,3 +13,4 @@ coverage/
 
 wrangler.production.jsonc
 dist-cloudflare/
+.access-check/

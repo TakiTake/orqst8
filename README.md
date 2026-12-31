@@ -11,6 +11,8 @@ Cloudflare Native / GitOps / Protocol Agnostic
 
 個人開発の複数AIを共通のタスク、メッセージ、成果物、認証・認可、監査で管理する。AIの推論実行は原則各サービスに委ね、Control PlaneにLLM API契約を必須としない。
 
+[Phase 1 — 既存 Access OIDC の隔離検証（所有者専用）](docs/verify-access.md)
+
 ## 設計書
 
 | 文書 | 内容 |
