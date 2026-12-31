@@ -1,0 +1,23 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Agent
+metadata:
+  name: meta-muse
+spec:
+  provider: meta
+  displayName: Meta Muse
+  enabled: false
+  communication:
+    adapter: rest
+    mode: pull
+  identity:
+    principal: agent:meta-muse
+    authentication:
+      type: api-token
+      credentialRef: meta-muse
+  capabilities:
+  - coding
+  - research
+  limits:
+    maxConcurrentTasks: 1
+    maxDelegationDepth: 3
+  integrationStatus: unverified

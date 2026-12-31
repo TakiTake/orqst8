@@ -1,0 +1,22 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Agent
+metadata:
+  name: local-mock
+spec:
+  provider: mock
+  displayName: Local Mock
+  enabled: false
+  communication:
+    adapter: mock
+    mode: manual
+  identity:
+    principal: agent:local-mock
+    authentication:
+      type: mock
+      credentialRef: local-mock
+  capabilities:
+  - testing
+  limits:
+    maxConcurrentTasks: 1
+    maxDelegationDepth: 3
+  integrationStatus: mock

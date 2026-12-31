@@ -1,0 +1,23 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Agent
+metadata:
+  name: grok-bot
+spec:
+  provider: xai
+  displayName: Grok Bot
+  enabled: false
+  communication:
+    adapter: mcp
+    mode: pull
+  identity:
+    principal: agent:grok-bot
+    authentication:
+      type: oauth2
+      credentialRef: grok-bot
+  capabilities:
+  - research
+  - code-review
+  limits:
+    maxConcurrentTasks: 1
+    maxDelegationDepth: 3
+  integrationStatus: unverified

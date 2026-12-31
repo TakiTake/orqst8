@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AccessPolicy",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agents.example.io/v1alpha1"
+    },
+    "kind": {
+      "const": "AccessPolicy"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "projectRef": {
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+        },
+        "roles": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "allow": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "task:read",
+                    "task:create",
+                    "task:assign",
+                    "task:claim",
+                    "task:complete",
+                    "task:cancel",
+                    "message:read",
+                    "message:send",
+                    "artifact:read",
+                    "artifact:write",
+                    "review:submit"
+                  ]
+                },
+                "uniqueItems": true,
+                "maxItems": 11,
+                "minItems": 1
+              }
+            },
+            "required": [
+              "allow"
+            ]
+          }
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+              },
+              "role": {
+                "type": "string",
+                "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+              }
+            },
+            "required": [
+              "agent",
+              "role"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 100,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "projectRef",
+        "roles",
+        "bindings"
+      ]
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

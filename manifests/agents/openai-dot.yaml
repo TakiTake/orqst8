@@ -1,0 +1,23 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Agent
+metadata:
+  name: openai-dot
+spec:
+  provider: openai
+  displayName: OpenAI Dot
+  enabled: false
+  communication:
+    adapter: mcp
+    mode: pull
+  identity:
+    principal: agent:openai-dot
+    authentication:
+      type: oauth2
+      credentialRef: openai-dot
+  capabilities:
+  - planning
+  - task-management
+  limits:
+    maxConcurrentTasks: 1
+    maxDelegationDepth: 3
+  integrationStatus: unverified

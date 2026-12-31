@@ -1,0 +1,309 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Agent",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agents.example.io/v1alpha1"
+    },
+    "kind": {
+      "const": "Agent"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "openai",
+            "meta",
+            "xai",
+            "anthropic",
+            "custom",
+            "mock"
+          ]
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "communication": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "adapter": {
+              "enum": [
+                "mcp",
+                "rest",
+                "a2a",
+                "alp",
+                "mock"
+              ]
+            },
+            "mode": {
+              "enum": [
+                "pull",
+                "push",
+                "manual"
+              ]
+            },
+            "endpointRef": {
+              "type": "string",
+              "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+            }
+          },
+          "required": [
+            "adapter",
+            "mode"
+          ]
+        },
+        "identity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "principal": {
+              "type": "string",
+              "pattern": "^agent:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+            },
+            "authentication": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "oauth2",
+                    "api-token",
+                    "client-credentials",
+                    "mock"
+                  ]
+                },
+                "credentialRef": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+                }
+              },
+              "required": [
+                "type",
+                "credentialRef"
+              ]
+            }
+          },
+          "required": [
+            "principal",
+            "authentication"
+          ]
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+          },
+          "uniqueItems": true,
+          "maxItems": 30,
+          "minItems": 1
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxConcurrentTasks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "maxDelegationDepth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "maxConcurrentTasks",
+            "maxDelegationDepth"
+          ]
+        },
+        "integrationStatus": {
+          "enum": [
+            "unverified",
+            "verified",
+            "mock"
+          ]
+        }
+      },
+      "required": [
+        "provider",
+        "displayName",
+        "enabled",
+        "communication",
+        "identity",
+        "capabilities",
+        "limits",
+        "integrationStatus"
+      ]
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "enabled": {
+                "const": true
+              },
+              "provider": {
+                "not": {
+                  "const": "mock"
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "integrationStatus": {
+                "const": "verified"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "communication": {
+                "properties": {
+                  "mode": {
+                    "const": "push"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "communication": {
+                "required": [
+                  "endpointRef"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "communication": {
+                "properties": {
+                  "adapter": {
+                    "const": "mcp"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "identity": {
+                "properties": {
+                  "authentication": {
+                    "properties": {
+                      "type": {
+                        "const": "oauth2"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "communication": {
+                "properties": {
+                  "adapter": {
+                    "const": "mock"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "spec": {
+            "properties": {
+              "provider": {
+                "const": "mock"
+              },
+              "integrationStatus": {
+                "const": "mock"
+              },
+              "identity": {
+                "properties": {
+                  "authentication": {
+                    "properties": {
+                      "type": {
+                        "const": "mock"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

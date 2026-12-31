@@ -1,0 +1,23 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Agent
+metadata:
+  name: claude-duet
+spec:
+  provider: anthropic
+  displayName: Claude Duet
+  enabled: false
+  communication:
+    adapter: mcp
+    mode: pull
+  identity:
+    principal: agent:claude-duet
+    authentication:
+      type: oauth2
+      credentialRef: claude-duet
+  capabilities:
+  - architecture
+  - code-review
+  limits:
+    maxConcurrentTasks: 1
+    maxDelegationDepth: 3
+  integrationStatus: unverified

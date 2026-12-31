@@ -1,0 +1,17 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Project
+metadata:
+  name: default
+spec:
+  displayName: Personal Development
+  members:
+  - openai-dot
+  - meta-muse
+  - grok-bot
+  - claude-duet
+  - local-mock
+  classification: personal
+  limits:
+    maxConcurrentTasks: 3
+    maxTasksPerDay: 30
+    maxDelegationDepth: 3

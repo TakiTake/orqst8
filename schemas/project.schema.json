@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Project",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "apiVersion": {
+      "const": "agents.example.io/v1alpha1"
+    },
+    "kind": {
+      "const": "Project"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+          },
+          "uniqueItems": true,
+          "maxItems": 50,
+          "minItems": 1
+        },
+        "classification": {
+          "enum": [
+            "public",
+            "personal",
+            "internal",
+            "restricted"
+          ]
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxConcurrentTasks": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "maxTasksPerDay": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "maxDelegationDepth": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "maxConcurrentTasks",
+            "maxTasksPerDay",
+            "maxDelegationDepth"
+          ]
+        }
+      },
+      "required": [
+        "displayName",
+        "members",
+        "classification",
+        "limits"
+      ]
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ]
+}

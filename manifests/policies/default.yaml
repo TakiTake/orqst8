@@ -1,0 +1,43 @@
+apiVersion: agents.example.io/v1alpha1
+kind: AccessPolicy
+metadata:
+  name: default
+spec:
+  projectRef: default
+  roles:
+    planner:
+      allow:
+      - task:read
+      - task:create
+      - task:assign
+      - message:read
+      - message:send
+    developer:
+      allow:
+      - task:read
+      - task:claim
+      - task:complete
+      - message:read
+      - message:send
+      - artifact:write
+    reviewer:
+      allow:
+      - task:read
+      - task:claim
+      - task:complete
+      - artifact:read
+      - artifact:write
+      - review:submit
+      - message:read
+      - message:send
+  bindings:
+  - agent: openai-dot
+    role: planner
+  - agent: meta-muse
+    role: developer
+  - agent: grok-bot
+    role: reviewer
+  - agent: claude-duet
+    role: reviewer
+  - agent: local-mock
+    role: developer

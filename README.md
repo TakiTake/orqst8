@@ -1,1 +1,41 @@
-# orqst8
+# orqst8 — AI Agent Control Plane
+
+Cloudflare Native / GitOps / Protocol Agnostic
+
+設計ベースライン v0.1 — 2026-12-29  
+ステータス: Proposed（実装・実機接続前）
+
+個人開発の複数AIを共通のタスク、メッセージ、成果物、認証・認可、監査で管理する。AIの推論実行は原則各サービスに委ね、Control PlaneにLLM API契約を必須としない。
+
+## 設計書
+
+| 文書 | 内容 |
+|---|---|
+| [Architecture](docs/architecture.md) | 境界、データモデル、タスクのライフサイクル |
+| [ADR](docs/adr/README.md) | 主要な設計判断と代替案 |
+| [Manifest仕様](docs/manifests.md) | 宣言的定義と検証ルール |
+| [Protocol Adapter](docs/protocol-adapter.md) | MCP/A2A/ALP/RESTの分離、変更手順 |
+| [Identity & Authorization](docs/identity.md) | OAuth、招待、権限、失効 |
+| [GitOps Reconciliation](docs/gitops.md) | PR、適用、ドリフト、復旧 |
+| [Threat Model](docs/threat-model.md) | 脅威と対策、残余リスク |
+| [MVP Roadmap](docs/roadmap.md) | 無料枠、段階的な開発、受入条件 |
+| [Provider Compatibility](docs/provider-compatibility.md) | 公式確認・報告・未検証の区別 |
+| [References](docs/references.md) | 根拠資料 |
+| [Validation](docs/validation.md) | 実施した検証と未実施の範囲 |
+
+## コミット対象
+
+- `docs/`: Markdown設計書（Mermaid対応）
+- `schemas/`: JSON Schema Draft 2020-12
+- `manifests/`: YAMLの例。実サービスはすべて enabled: false
+- `contracts/protocol.ts`: TypeScriptの設計契約（実行実装ではない）
+- `tests/validate_manifests.py`: Schema・相互参照の検証例
+
+## 最初の作業
+
+1. 設計書をレビューし、ADRを採択する。
+2. リポジトリへ配置し、秘密値をGitに入れない。
+3. Python 3に PyYAML と jsonschema を導入して `python tests/validate_manifests.py` を実行。
+4. roadmap Phase 0 の公式機能確認と接続試験から着手する。
+
+Gitは設定の唯一の正本。D1はランタイム状態と適用済み設定を保管し、OAuthトークンやタスクはGitOpsの対象外。外部エージェントを接続したり、Cloudflareにデプロイしたりする実装は本パッケージに含まない。
