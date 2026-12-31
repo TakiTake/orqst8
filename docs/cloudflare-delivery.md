@@ -17,7 +17,25 @@ flowchart LR
 
 GitHub holds source, PR review and CI checks. Cloudflare owns the delivery credential, build log, version upload and traffic promotion. A GitHub PR or successful build is not proof that a version has been activated. The applied manifest revision remains separately observable in D1.
 
-## Cloudflare dashboard configuration (after production gates pass)
+## Operator plan (blocked until release prerequisites and owner approval)
+
+1. Check identity in a trusted, persistent CLI session with the locked Wrangler after `npm ci`. For identity only, run `npx wrangler login --scopes account:read user:read`, complete OAuth there and check `npx wrangler whoami`. This does not authorize Builds. Keep credentials out of chat, Git, shell history and CI.
+2. Inventory the intended account first. For each approved environment (staging first, production separately), reuse verified resources or stop on collisions. Budget both against Free limits. With temporary account-scoped D1 Edit, run `npx wrangler d1 list` then only for a missing database set `cli="$PWD/node_modules/.bin/wrangler"` at repository root and run `"$cli" d1 create "orqst8-$stage"` from a clean directory outside the checkout using the locked binary by absolute path. Set `stage` explicitly to staging or production. Decline local config updates. Record the returned UUID with the account and environment.
+3. Review a separate config per environment named `wrangler.$stage.jsonc`. Require Worker name and DB database_name `orqst8-$stage`, verified distinct UUIDs bound as DB, migrations_dir `infra/migrations`, matching ORQ_ENV, reviewed authenticated entry point and ASSETS, workers_dev and preview_urls false, no routes, domains or triggers. Reject any local fallback. Check `npm run build && npx wrangler deploy --dry-run --config "wrangler.$stage.jsonc"` offline. Only after independent bootstrap approval use temporary Workers Scripts Edit for the initial `npx wrangler deploy --config "wrangler.$stage.jsonc"`. This activates code. Check exposure and bindings before continuing. Keep staging manual and separate from production Builds. Never grant zone or migration privileges to Builds.
+4. Authorize only the GitHub App installation as described below. Stop before saving dashboard defaults. Choose a dedicated build token for candidate uploads, verify effective permissions and account scope, and keep its UUID separate from its value. Workers Scripts Edit can also activate code. Enforce review on main, dependency scripts, build settings and operator access. Do not assume an upload-only credential or Worker-level isolation. Stop if the available scope is unacceptable.
+5. Use the [Builds REST API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/) for initial configuration. Wrangler runtime config cannot connect GitHub. Use a temporary **user-owned** token restricted to the target account with Workers Scripts Read and Workers Builds Configuration Edit for setup only. Under `/client/v4/accounts/{account_id}`, match GET `/workers/scripts` by exact production name and export its tag as WORKER_TAG. Export only the dedicated build token identifier as BUILD_TOKEN_UUID. Verify IDs independently. Generate the body offline in Bash.
+
+```bash
+set -eu
+GITHUB_OWNER_ID=$(gh api repos/TakiTake/orqst8 --jq '.owner.id')
+GITHUB_REPO_ID=$(gh api repos/TakiTake/orqst8 --jq '.id')
+export GITHUB_OWNER_ID GITHUB_REPO_ID
+node scripts/plan-builds.mjs
+```
+
+Review stdout privately. The generator checks syntax only. GET `/builds/workers/{worker_tag}` first. If already connected, compare settings and review changes via `cf builds workers edit`. Stop on ambiguous errors. Only on confirmed absence and explicit connection approval POST the reviewed JSON to `/builds/workers` using an authenticated API client. Treat connection as potentially starting a build. Read back branch, repository, token UUID, commands and disabled Previews, then revoke setup access. Verify no PR builds and unchanged active version after the first candidate. Disconnect on drift. No API call is made by this script.
+
+## Cloudflare dashboard reference (after production gates pass)
 
 In [Cloudflare dashboard](https://dash.cloudflare.com/) select Workers & Pages → intended Worker → Settings → Builds → Connect. Authorize the Cloudflare GitHub App for **TakiTake/orqst8 only**. Use the following settings; verify the Worker name matches the reviewed production Wrangler config before saving.
 
@@ -26,10 +44,10 @@ In [Cloudflare dashboard](https://dash.cloudflare.com/) select Workers & Pages �
 | Repository | TakiTake/orqst8 |
 | Production branch | main |
 | Root directory | / |
-| Build command | `npm run typecheck && npm run build` |
-| Deploy command | `test "$WORKERS_CI_BRANCH" = main && test -f wrangler.production.jsonc && npx wrangler versions upload --config wrangler.production.jsonc` |
+| Build command | `npm ci && npm run typecheck && npm run build` |
+| Deploy command | `test "$WORKERS_CI_BRANCH" = main && test -f wrangler.production.jsonc && ./node_modules/.bin/wrangler versions upload --config wrangler.production.jsonc` |
 | Preview builds | Off initially |
-| Node runtime | 24 (set NODE_VERSION to 24 if needed) |
+| Node runtime | NODE_VERSION=24, SKIP_DEPENDENCY_INSTALL=1 |
 | Build credentials | Cloudflare-managed, least privilege, dedicated to this Worker |
 
 The deploy command intentionally fails when the reviewed production config is missing. Once available it uploads a version without automatically promoting traffic. Use the locked dependency install and enforce all required GitHub CI checks before main changes; do not replace CI with a deploy action. Confirm the build image and lockfile compatibility during the first real build. Record `WORKERS_CI_COMMIT_SHA`, build ID, Worker Version ID, approval, and active version. Do not rely on build queue arrival order.
