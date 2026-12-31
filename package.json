@@ -1,0 +1,30 @@
+{
+  "name": "orqst8",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "npm run build && wrangler dev --local --ip 127.0.0.1",
+    "db:local": "wrangler d1 migrations apply orqst8-local --local",
+    "init:local": "node scripts/init-local.mjs && npm run db:local && wrangler d1 execute orqst8-local --local --file infra/local-fixture.sql"
+  },
+  "dependencies": {
+    "hono": "^4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.28.2",
+    "miniflare": "^4.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.0.0",
+    "wrangler": "^4.0.0"
+  }
+}

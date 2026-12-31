@@ -10,7 +10,7 @@ OAuth is delegated authorization, not proof that a named AI product executed an 
 | MCP client acting for owner | OAuth authorization code + PKCE S256 | local Agent identity, delegated scope, current policy |
 | REST connector | OAuth if supported, else random per-connection bearer token | same local scope and project policy |
 | Self-hosted agent | separate confidential OAuth client credentials only after implementation and testing | machine identity, least privilege |
-| GitOps publisher | GitHub Environment secret, dedicated scoped deploy credential / verified apply request | configuration only, no agent actions |
+| GitOps publisher | Cloudflare-side scoped publish credential / verified active version and apply request | configuration only, no agent actions |
 | Internal Workers | Service Bindings (no public alternative) | explicit operation and trusted identity context |
 
 ## Components and boundaries
@@ -79,7 +79,7 @@ Human approves PR merge, deploy, destructive operation, external sharing, secret
 - Workers Secrets: IdP secret, deploy/app master keys; distinct per environment. Do not expose to Agents.
 - OAuth library: its own token/grant persistence; verify actual encryption, hashing, rotation and backup properties.
 - D1: hashed invitations and REST tokens; if outbound credentials must be recovered, AES-GCM using per-record DEK, random unique IV, contextual AAD (environment/connection/version), wrapped DEK via KEK in Workers Secrets. Store ciphertext, IV, wrapped key, key version; rotate KEK by rewrap and revoke old credentials if compromise suspected. No need for an outbound secret vault in MVP.
-- GitHub Actions: narrowly scoped deployment credentials in protected environment; avoid untrusted fork workflow access. GitHub integration later via GitHub App with repository/permission scope, not owner PAT.
+- Cloudflare Workers Builds: use a per-project least-privilege build/deploy credential and keep operational publish secrets separate from build variables. GitHub Actions is CI-only and receives no production secrets. Preview builds must not read production secrets or D1; initially disabled. GitHub runtime integration later uses a scoped GitHub App, not owner PAT.
 - Never log Authorization, token, code, raw invitation, OAuth callback query, or decoded secret. Rotate on leak, audit and invalidate related sessions.
 
 ## Acceptance tests
