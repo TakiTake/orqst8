@@ -1,18 +1,20 @@
+/// <reference types="vite/client" />
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 type Project = {id:string;display_name:string;classification:string};
 type Task = {id:string;assignee_id:string;title:string;status:string;version:number;attempt:number;result:string|null};
 type Message = {id:string;sender_id:string;recipient_id:string;body:string};
+const production = import.meta.env.MODE === "cloudflare";
 function Dashboard(){
   const [token,setToken]=useState(""),[actor,setActor]=useState(""),[projects,setProjects]=useState<Project[]>([]),
     [project,setProject]=useState(""),[tasks,setTasks]=useState<Task[]>([]),[messages,setMessages]=useState<Message[]>([]),
-    [title,setTitle]=useState(""),[assignee,setAssignee]=useState("local-mock"),[recipient,setRecipient]=useState("local-mock"),
+    [title,setTitle]=useState(""),[assignee,setAssignee]=useState(production ? "" : "local-mock"),[recipient,setRecipient]=useState(production ? "" : "local-mock"),
     [body,setBody]=useState(""),[status,setStatus]=useState(""),[config,setConfig]=useState<{revision:string;paused:number}|null>(null),
     [leases,setLeases]=useState<Record<string,string>>({}),[result,setResult]=useState(""),[busy,setBusy]=useState(false);
   async function call<T>(input:Record<string,unknown>):Promise<T>{
-    const response=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify(input)});
-    const data=await response.json() as {ok:boolean;value:T;message?:string;code?:string};if(!response.ok||!data.ok)throw Error(data.message||data.code||"Request failed");return data.value;
+    const response=await fetch("/api/commands",{method:"POST",headers:{"Content-Type":"application/json",...(!production && {"Authorization":"Bearer "+token})},body:JSON.stringify(input)});
+    const data=await response.json() as {ok:boolean;value:T;message?:string;code?:string};if(production && response.status===401){setActor("");throw Error("ログインしてください");}if(!response.ok||!data.ok)throw Error(data.message||data.code||"Request failed");return data.value;
   }
   async function refresh(id:string){
     const [t,m]=await Promise.all([call<Task[]>({type:"inbox.list",projectId:id}),call<Message[]>({type:"messages.list",projectId:id})]);
@@ -32,12 +34,20 @@ function Dashboard(){
     await refresh(project);return receipt;
   }
   const taskCommand=(task:Task,type:string,extra:Record<string,unknown>={})=>run(async()=>{await write({type,taskId:task.id,expectedVersion:task.version,...extra});});
-  function logout(){setActor("");setToken("");setProjects([]);setTasks([]);setMessages([]);setLeases({});setConfig(null);setProject("");}
-  return <main><header><div className="brand">orqst<span>8</span></div><div className="tag">LOCAL CONTROL PLANE · MOCK ONLY</div></header>
-    {!actor?<section><h1>AI Agent Control Plane</h1><p>ローカル検証専用。発行した開発用トークンでログインしてください。</p><form onSubmit={e=>{e.preventDefault();void run(login);}}><label>開発用トークン<input type="password" value={token} autoComplete="off" onChange={e=>setToken(e.target.value)} required/></label><button disabled={busy}>ログイン</button></form></section>:
+  React.useEffect(()=>{if(production) void run(login);},[]);
+  async function logout(){
+    if(production){
+      const response=await fetch("/auth/logout",{method:"POST"});
+      if(!response.ok) throw Error("ログアウトできませんでした");
+      location.replace("/");
+      return;
+    }
+setActor("");setToken("");setProjects([]);setTasks([]);setMessages([]);setLeases({});setConfig(null);setProject("");}
+  return <main><header><div className="brand">orqst<span>8</span></div><div className="tag">{production?"OWNER CONSOLE":"LOCAL CONTROL PLANE · MOCK ONLY"}</div></header>
+    {!actor?<section><h1>AI Agent Control Plane</h1>{production?<form method="post" action="/auth/login"><button disabled={busy}>オーナーとしてログイン</button></form>:<><p>ローカル検証専用。発行した開発用トークンでログインしてください。</p><form onSubmit={e=>{e.preventDefault();void run(login);}}><label>開発用トークン<input type="password" value={token} autoComplete="off" onChange={e=>setToken(e.target.value)} required/></label><button disabled={busy}>ログイン</button></form></>}</section>:
       <><section className="toolbar"><div><small>PRINCIPAL</small><strong>{actor}</strong></div><label>Project<select disabled={busy} value={project} onChange={e=>{const id=e.target.value;void run(async()=>{await refresh(id);setProject(id);});}}>{projects.map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>
       {config&&<div><small>APPLIED CONFIG</small><strong>{config.revision}</strong><button disabled={busy} onClick={()=>void run(async()=>setConfig(await call({type:"config.pause",paused:!config.paused})))}>{config.paused?"再開":"一時停止"}</button></div>}
-      <button disabled={busy} onClick={()=>void run(()=>refresh(project))}>更新</button><button disabled={busy} onClick={logout}>ログアウト</button></section>
+      <button disabled={busy} onClick={()=>void run(()=>refresh(project))}>更新</button><button disabled={busy} onClick={()=>void run(logout)}>ログアウト</button></section>
       {actor==="owner"&&<section><h2>タスク作成</h2><form onSubmit={e=>{e.preventDefault();void run(async()=>{await write({type:"task.create",title,assigneeId:assignee});setTitle("");});}}><label>タイトル<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>担当Agent<input value={assignee} onChange={e=>setAssignee(e.target.value)} required/></label><button disabled={busy||!project}>作成</button></form></section>}
       <section><h2>タスク <small>{tasks.length}件</small></h2>{!tasks.length?<p>タスクはありません。</p>:tasks.map(t=><article key={t.id}><div><strong>{t.title}</strong><p>{t.assignee_id} · v{t.version} · attempt {t.attempt}</p></div><span className="badge">{t.status}</span>{t.result&&<pre>{t.result}</pre>}
         <div className="buttons">{actor===t.assignee_id&&["queued","leased","running"].includes(t.status)&&<button disabled={busy} onClick={()=>taskCommand(t,"task.claim")}>Claim / Reclaim</button>}

@@ -1,5 +1,5 @@
-import type { Actor, Env } from "./local-auth";
-import { sha256 } from "./local-auth";
+import type { Actor, Env } from "./shared";
+import { sha256 } from "./shared";
 type Input = Record<string, unknown>;
 type Scalar = string | number | null;
 type Row = Record<string, any>;
