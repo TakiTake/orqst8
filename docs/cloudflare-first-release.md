@@ -4,6 +4,30 @@
 
 CLI は信頼できる端末で Node 24 とリポジトリの Wrangler を使用。iPhone は [Dashboard](https://dash.cloudflare.com/) で専用アカウントを選択し、必要なら Safari の「デスクトップ用Webサイトを表示」を使う。長い SQL の分割貼付や秘密値の共有は避け、CLI 必須箇所は端末を利用できるまで保留。MCP は不要。
 
+## Google Cloud Shell での事前確認・復旧
+
+ブラウザから [Cloud Shell](https://shell.cloud.google.com/) を開き、リポジトリのルートで実行する。この節だけなら Cloudflare へのログインは不要。Google Cloud の認証と Cloudflare の認証は独立している。
+
+1. `git status --short --branch` と `git rev-parse HEAD` で作業場所と版を確認。未保存の作業があれば切り替えず別ディレクトリに clone する。変更のない作業コピーを更新する場合は `git switch main && git pull --ff-only origin main`。失敗したら中止し、強制リセットしない。
+2. `node -v` と `npm -v` を確認。CI と同じ Node 24 を使う。別バージョンで `command -v nvm` が使える場合は `nvm install 24 && nvm use 24`。利用できなければ [Node.js の手順](https://nodejs.org/en/download) で Node 24 を用意してから再確認。シェルを開き直した時も確認する。
+3. main 更新後は lockfile から依存を入れ直す。`npm ci` は既存の node_modules を置き換える。以下は最初の失敗で止める。
+
+```sh
+npm ci --include=dev &&
+npm ls oauth4webapi wrangler vite --depth=0 &&
+node --input-type=module -e 'import "oauth4webapi"; console.log("import OK")'
+```
+
+4. 手順2で確認済みの `ORQ_D1_ID` を同じシェルに設定してから `npm run check:cloudflare` を実行する。未設定なら先に手順1、2へ進む。成功の目印は Wrangler の `--dry-run: exiting now.` と終了コード 0。Vite の成功だけでは Worker の検証は終わっていない。
+
+| 表示 | 対処 |
+|---|---|
+| `USE cf, THE CLOUDFLARE CLI` | 推奨 CLI の案内。後続のエラーと終了コードを確認する。今の手順ではリポジトリの Wrangler を使う。[cf への移行](https://developers.cloudflare.com/cf/wrangler/migrate/) は設定・コマンドも変わるため別途レビューする。 |
+| `Could not resolve "oauth4webapi"` | 認証導入前の node_modules を残した場合に再現。上の手順3からやり直す。個別の追加インストール、lockfile 削除、外部モジュール扱いでの回避は不要。 |
+| `Wrangler requires at least Node.js` | ロック済み Wrangler 4.177.0 は Node 22.19.0 以上が必要。Node 24 に切り替え、手順3を再実行する。 |
+
+解消しない場合は SHA、Node/npm の版、上の npm ls の結果、最初に失敗したコマンドとエラーの前後だけを共有する。環境変数一覧、認証情報、アカウントや DB の ID、ログ全体は送らない。
+
 ## 1. 変更前の確認
 
 - この PR のレビュー・マージ後、保護された main の CI 成功と SHA を確認。GitHub Settings → Rules → Rulesets でレビューと CI を必須にし、直接 push を禁止。これを担保できない場合は接続しない。GitHub に Cloudflare の鍵を登録しない。
