@@ -50,6 +50,20 @@ beforeAll(async () => {
     platform: "browser",
   });
   expect(bundle.outputFiles[0].text).not.toContain("DEV_TOKENS");
+  const disabled = new Miniflare({
+    modules: true,
+    script: bundle.outputFiles[0].text,
+    compatibilityDate: "2026-08-01",
+    d1Databases: ["DB"],
+    bindings: { ORQ_ENV: "production", OIDC_CONFIG: "{}" },
+  });
+  try {
+    for (const path of ["/", "/auth/callback", "/api/inbox"]) {
+      expect((await disabled.dispatchFetch(origin + path)).status).toBe(503);
+    }
+  } finally {
+    await disabled.dispose();
+  }
   mf = new Miniflare({
     modules: true,
     script: bundle.outputFiles[0].text,

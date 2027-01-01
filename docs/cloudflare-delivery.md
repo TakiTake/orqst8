@@ -42,7 +42,7 @@ In [Cloudflare dashboard](https://dash.cloudflare.com/) select Workers & Pages â
 | Repository | TakiTake/orqst8 |
 | Production branch | main |
 | Root directory | / |
-| Build command | `npm ci && npm run typecheck && npm run build:cloudflare` |
+| Build command | `npm ci --include=dev && npm run typecheck && npm run build:cloudflare` |
 | Deploy command | `test "$WORKERS_CI_BRANCH" = main && test -f wrangler.production.jsonc && ./node_modules/.bin/wrangler versions upload --config wrangler.production.jsonc` |
 | Preview builds | Off initially |
 | Build variable | ORQ_D1_ID verified against orqst8-production |
