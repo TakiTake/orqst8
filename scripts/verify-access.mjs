@@ -1,39 +1,82 @@
 // One owner-operated process. Only the public key and a state digest go to the relay.
 import { compactDecrypt, exportJWK, generateKeyPair } from "jose";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline";
 import { createHash } from "node:crypto";
 import * as oauth from "oauth4webapi";
 
 const seconds = () => Math.floor(Date.now() / 1000);
-const transport = {
-  [oauth.customFetch]: (url, options) =>
-    fetch(url, {
+export class Failure extends Error {}
+function requireValid(ok, stage = "FLOW_EXPIRED_OR_USED") {
+  if (!ok) throw new Failure(stage);
+}
+
+async function request(stage, url, options) {
+  let response;
+  try {
+    response = await fetch(url, {
       ...options,
       redirect: "error",
       signal: AbortSignal.timeout(5000),
-    }),
-};
-
-function requireValid(ok) {
-  if (!ok) throw Error();
+    });
+  } catch {
+    throw new Failure(stage + "_NETWORK");
+  }
+  if (response.status !== 200) {
+    let category = "";
+    if (stage === "TOKEN") {
+      try {
+        const { error } = await response.json();
+        if (
+          [
+            "invalid_client",
+            "invalid_grant",
+            "invalid_request",
+            "unauthorized_client",
+            "unsupported_grant_type",
+            "invalid_scope",
+          ].includes(error)
+        )
+          category = "_" + error;
+      } catch {
+        /* Discard untrusted bodies. */
+      }
+    }
+    throw new Failure(stage + "_HTTP_" + response.status + category);
+  }
+  return response;
 }
 
-async function metadata(issuer, client) {
-  // Never send the secret to a URL selected by discovery or callback parameters.
-  const base = new URL(issuer);
+const transport = (stage) => ({
+  [oauth.customFetch]: (url, options) => request(stage, url, options),
+});
+
+export function validateHost(host) {
   requireValid(
-    /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(base.origin) &&
-      typeof client === "string" &&
-      /^[A-Za-z0-9_-][A-Za-z0-9._~-]*$/.test(client) &&
-      issuer === base.origin + "/cdn-cgi/access/sso/oidc/" + client,
+    /^orqst8-verify-[a-f0-9]{16}\.[a-z0-9-]{1,63}\.workers\.dev$/.test(host),
+    "ORQ_VERIFY_HOST_SHAPE",
   );
-  const response = await fetch(issuer + "/.well-known/openid-configuration", {
-    redirect: "error",
-    signal: AbortSignal.timeout(5000),
-  });
-  requireValid(response.status === 200);
-  const data = await response.json();
+}
+
+export async function metadata(issuer, client) {
+  requireValid(issuer && client, "EXPORT_ACCESS_ISSUER_AND_CLIENT");
+  requireValid(
+    typeof client === "string" &&
+      /^[A-Za-z0-9_-][A-Za-z0-9._~-]*$/.test(client),
+    "ACCESS_CLIENT_SHAPE",
+  );
+  requireValid(
+    typeof issuer === "string" &&
+      /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/cdn-cgi\/access\/sso\/oidc\/[^/]+$/.test(
+        issuer,
+      ) &&
+      issuer === new URL(issuer).origin + "/cdn-cgi/access/sso/oidc/" + client,
+    "ACCESS_ISSUER_SHAPE_OR_CLIENT",
+  );
+  const response = await request(
+    "METADATA",
+    issuer + "/.well-known/openid-configuration",
+  );
+  const data = await response.json().catch(() => null);
+  requireValid(data && typeof data === "object", "METADATA_JSON");
   const pinned = {
     issuer,
     authorization_endpoint: issuer + "/authorization",
@@ -41,7 +84,7 @@ async function metadata(issuer, client) {
     jwks_uri: issuer + "/jwks",
   };
   for (const [key, value] of Object.entries(pinned))
-    requireValid(data[key] === value);
+    requireValid(data[key] === value, "METADATA_MISMATCH_" + key);
   const has = (key, value) =>
     Array.isArray(data[key]) && data[key].includes(value);
   requireValid(
@@ -49,15 +92,19 @@ async function metadata(issuer, client) {
       has("response_types_supported", "code") &&
       has("grant_types_supported", "authorization_code_with_pkce") &&
       has("id_token_signing_alg_values_supported", "RS256"),
+    "METADATA_CAPABILITY",
   );
   // Observed Access metadata uses the shorter key. Never downgrade Basic or S256.
   const methods =
     "token_endpoint_auth_methods_supported" in data
       ? "token_endpoint_auth_methods_supported"
       : "token_endpoint_auth_methods";
-  requireValid(has(methods, "client_secret_basic"));
+  requireValid(has(methods, "client_secret_basic"), "METADATA_BASIC");
   if ("code_challenge_methods_supported" in data)
-    requireValid(has("code_challenge_methods_supported", "S256"));
+    requireValid(
+      has("code_challenge_methods_supported", "S256"),
+      "METADATA_S256",
+    );
   return {
     ...pinned,
     authorization_response_iss_parameter_supported:
@@ -65,7 +112,7 @@ async function metadata(issuer, client) {
   };
 }
 
-async function exchange(as, client, secret, callback, redirect, attempt) {
+function validateCallback(as, client, callback, attempt) {
   const params = oauth.validateAuthResponse(
     as,
     client,
@@ -77,46 +124,68 @@ async function exchange(as, client, secret, callback, redirect, attempt) {
       !!params.get("code") &&
       !params.has("access_token") &&
       !params.has("id_token"),
+    "RELAY_CODE",
   );
-  const response = await oauth.authorizationCodeGrantRequest(
-    as,
-    client,
-    oauth.ClientSecretBasic(secret),
-    params,
-    redirect,
-    attempt.verifier,
-    transport,
-  );
-  const tokens = await oauth.processAuthorizationCodeResponse(
-    as,
-    client,
-    response,
-    {
-      expectedNonce: attempt.nonce,
-      requireIdToken: true,
-    },
-  );
-  await oauth.validateApplicationLevelSignature(as, response, transport);
-  const id = oauth.getValidatedIdTokenClaims(tokens);
-  const now = seconds();
-  requireValid(
-    id &&
-      id.aud === client.client_id &&
-      (id.azp === undefined || id.azp === client.client_id) &&
-      id.iat <= now &&
-      id.iat >= now - 300 &&
-      id.exp > now &&
-      typeof id.sub === "string" &&
-      /^[!-~]{1,255}$/.test(id.sub) &&
-      !id.sub.includes("<"),
-  );
-  return id.sub;
+  return params;
+}
+
+async function exchange(as, client, secret, params, redirect, attempt) {
+  let stage = "TOKEN_REQUEST";
+  try {
+    const response = await oauth.authorizationCodeGrantRequest(
+      as,
+      client,
+      oauth.ClientSecretBasic(secret),
+      params,
+      redirect,
+      attempt.verifier,
+      transport("TOKEN"),
+    );
+    stage = "TOKEN_RESPONSE_OR_CLAIMS";
+    const tokens = await oauth.processAuthorizationCodeResponse(
+      as,
+      client,
+      response,
+      {
+        expectedNonce: attempt.nonce,
+        requireIdToken: true,
+      },
+    );
+    stage = "SIGNATURE_OR_JWKS";
+    await oauth.validateApplicationLevelSignature(
+      as,
+      response,
+      transport("JWKS"),
+    );
+    stage = "CLAIMS";
+    const id = oauth.getValidatedIdTokenClaims(tokens);
+    const now = seconds();
+    requireValid(
+      id && id.iat <= now && id.iat >= now - 300 && id.exp > now,
+      "TIME",
+    );
+    requireValid(
+      id &&
+        id.aud === client.client_id &&
+        (id.azp === undefined || id.azp === client.client_id) &&
+        typeof id.sub === "string" &&
+        /^[!-~]{1,255}$/.test(id.sub) &&
+        !id.sub.includes("<"),
+      "CLAIMS",
+    );
+    return id.sub;
+  } catch (error) {
+    if (error instanceof Failure) throw error;
+    if (error.code === oauth.JWT_TIMESTAMP_CHECK) stage = "TIME";
+    if (error.code === oauth.KEY_SELECTION) stage = "JWKS_KEY";
+    if (error.cause?.claim === "nonce") stage = "NONCE";
+    if (["iss", "aud", "azp"].includes(error.cause?.claim)) stage = "CLAIMS";
+    throw new Failure(stage);
+  }
 }
 
 export async function prepare(host) {
-  requireValid(
-    /^orqst8-verify-[a-f0-9]{16}\.[a-z0-9-]{1,63}\.workers\.dev$/.test(host),
-  );
+  validateHost(host);
   const origin = "https://" + host;
   const redirect = origin + "/auth/callback";
   const pair = await generateKeyPair("RSA-OAEP-256");
@@ -166,94 +235,67 @@ export async function prepare(host) {
     }).toString();
     const deadline = Math.min(expires, seconds() + 300);
     let used = false;
-    async function complete(sealed, secret) {
+    async function open(sealed) {
       requireValid(!used && seconds() < deadline);
       used = true;
       requireValid(
-        typeof secret === "string" &&
-          !!secret.trim() &&
-          !/[\r\n<]/.test(secret),
+        /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){4}$/.test(sealed),
+        "RELAY_SHAPE",
       );
-      const { plaintext } = await compactDecrypt(sealed, pair.privateKey, {
-        keyManagementAlgorithms: ["RSA-OAEP-256"],
-        contentEncryptionAlgorithms: ["A256GCM"],
-      });
-      const callback = new URL(
-        new TextDecoder("utf8", { fatal: true }).decode(plaintext),
-      );
+      let callback;
+      try {
+        const { plaintext } = await compactDecrypt(sealed, pair.privateKey, {
+          keyManagementAlgorithms: ["RSA-OAEP-256"],
+          contentEncryptionAlgorithms: ["A256GCM"],
+        });
+        callback = new URL(
+          new TextDecoder("utf8", { fatal: true }).decode(plaintext),
+        );
+      } catch {
+        throw new Failure("RELAY_DECRYPT");
+      }
       requireValid(
         callback.origin + callback.pathname === redirect &&
           !callback.hash &&
           !callback.username &&
           !callback.password,
+        "RELAY_REDIRECT",
       );
-      const sub = await exchange(
-        as,
-        client,
-        secret,
-        callback,
-        redirect,
-        attempt,
-      );
-      requireValid(seconds() < deadline);
-      return sub;
+      let params;
+      try {
+        params = validateCallback(as, client, callback, attempt);
+      } catch {
+        throw new Failure("RELAY_STATE_OR_CODE");
+      }
+      let redeemed = false;
+      return async (secret) => {
+        requireValid(!redeemed && seconds() < deadline);
+        redeemed = true;
+        requireValid(
+          typeof secret === "string" &&
+            !!secret.trim() &&
+            !/[\r\n<]/.test(secret),
+          "SECRET_SHAPE",
+        );
+        const sub = await exchange(
+          as,
+          client,
+          secret,
+          params,
+          redirect,
+          attempt,
+        );
+        requireValid(seconds() < deadline);
+        return sub;
+      };
     }
-    return { url: authorize.href, complete };
+    return {
+      url: authorize.href,
+      open,
+      async complete(sealed, secret) {
+        return (await open(sealed))(secret);
+      },
+    };
   }
   return { config, launch };
-}
-
-if (import.meta.main) {
-  const lines = createInterface({ input: process.stdin, terminal: false })[
-    Symbol.asyncIterator
-  ]();
-  const read = async () => {
-    const line = await lines.next();
-    requireValid(!line.done);
-    return line.value;
-  };
-  const timer = setTimeout(() => {
-    console.error("Expired.");
-    process.exit(1);
-  }, 900000);
-  try {
-    requireValid(
-      process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY,
-    );
-    requireValid(process.env.ACCESS_ISSUER && process.env.ACCESS_CLIENT);
-    // Check pinned public metadata before asking the operator to publish anything.
-    await metadata(process.env.ACCESS_ISSUER, process.env.ACCESS_CLIENT);
-    const check = await prepare(process.env.ORQ_VERIFY_HOST);
-    mkdirSync(".access-check", { recursive: true, mode: 0o700 });
-    const file = ".access-check/" + check.config.name + ".json";
-    writeFileSync(file, JSON.stringify(check.config, null, 2), {
-      flag: "wx",
-      mode: 0o600,
-    });
-    console.error("Relay config ready:", file);
-    console.error(
-      "Temporary redirect:",
-      check.config.vars.ORIGIN + "/auth/callback",
-    );
-    console.error(
-      "After deploying the relay in a second terminal, type READY here.",
-    );
-    requireValid((await read()) === "READY");
-    const flow = await check.launch(
-      process.env.ACCESS_ISSUER,
-      process.env.ACCESS_CLIENT,
-    );
-    console.error("Open privately within five minutes:", flow.url);
-    console.error("Paste only the sealed page text and press Enter (hidden).");
-    const sealed = await read();
-    requireValid(/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){4}$/.test(sealed));
-    console.error("Enter client secret locally (hidden).");
-    process.stdout.write((await flow.complete(sealed, await read())) + "\n");
-  } catch {
-    console.error("Verification failed. Stop and review the owner checklist.");
-    process.exitCode = 1;
-  } finally {
-    clearTimeout(timer);
-    process.stdin.destroy();
-  }
 }

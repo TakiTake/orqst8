@@ -38,6 +38,33 @@ read -r -p 'Access issuer: ' ACCESS_ISSUER
 read -r -p 'Access client ID: ' ACCESS_CLIENT
 export ACCESS_ISSUER ACCESS_CLIENT
 export ORQ_VERIFY_HOST="orqst8-verify-$(node -p 'crypto.randomBytes(8).toString("hex")').${account_label}.workers.dev"
+npm run --silent verify:access -- --preflight
+```
+
+**デバッグ目的ならここで停止。Secret 不要。** 端末の非表示・入力形式を確認し、公開 discovery に GET するだけ。設定ファイル作成、ログイン、Cloudflare 変更なし。成功してもホストの所有、ポリシー、実際の認証は未確認。共有できるのは `Preflight OK` または `STOP ...` のコードと Node バージョンだけ。端末全体やログ、環境変数を送らない。
+
+### 失敗時の切り分け
+
+| 表示 | 本人の端末で確認すること |
+|---|---|
+| 無出力、DEPENDENCIES | リポジトリ直下でコミット、`node -v`、`npm ci --include=dev` を確認。新版は import.meta.main に依存しない。 |
+| TTY_* | Cloud Shell の対話 Bash から実行。パイプ、リダイレクト、デバッグ、記録、独自 NODE_OPTIONS を使わない。強制終了や切断時は新しい端末を開く。 |
+| EXPORT_*、ACCESS_*、ORQ_VERIFY_HOST_SHAPE | 同じ A で上記の read と export をやり直す。Issuer は `https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>`。末尾の / や /.well-known/openid-configuration は付けない。ホストはスキームなし。 |
+| METADATA_NETWORK、*_HTTP_*、METADATA_JSON | 5 秒の通信期限、DNS、TLS、リダイレクト拒否、HTTP 状態を確認。証明書検証を外さない。 |
+| METADATA_MISMATCH_*、CAPABILITY、BASIC、S256 | 同一アプリの issuer、各 endpoint、PKCE と認証方式を確認。非対応なら停止。 |
+| SETUP_KEY、SETUP_WRITE、SETUP_EXISTS | 実行環境、書き込み権限、同名の前回設定を確認。上書きせず前回の片付け後に新しいランダム名で再開。 |
+| READY_INPUT、*_EOF、*_TIMEOUT、FLOW_EXPIRED_OR_USED | READY は大文字のみ。入力中断・期限切れは再利用不可。 |
+| RELAY_* | 表示された一時ホスト、同じ試行の暗号文全体、state、戻り先を確認。Secret を入れず片付ける。 |
+| SECRET_SHAPE、TOKEN_* | invalid_client は client と保管中の秘密、Basic 対応を確認。invalid_grant は期限・再利用・redirect・PKCE を確認。いずれも原因の確定ではない。 |
+| JWKS_*、SIGNATURE_OR_JWKS、CLAIMS、NONCE、TIME | 鍵、署名、issuer、audience、nonce、時計を確認。検証を省略しない。 |
+
+**万一 Secret が表示された、シェルに貼った、録画された場合** は即中止し漏えいとして扱う。本人が Access 側で該当アプリの利用を止め、旧秘密を失効・再発行し、旧値が無効と確認できるまで再開しない。失効方法が不明なら管理者へ相談。履歴・録画・クリップボードの残存も確認し、削除だけで済ませない。公開済みなら末尾の片付けも行う。
+
+### 確認後に本人が検証を開始する場合のみ
+
+同じ A で実行する。各プロンプトを待って一行ずつ入力し、期限直前には貼り付けない。
+
+```bash
 npm run --silent verify:access
 ```
 

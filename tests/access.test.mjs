@@ -38,6 +38,7 @@ for (const scenario of [
   "aud",
   "expired",
   "signature",
+  "jwks",
   "azp",
   "wrong secret",
   "tampered",
@@ -66,6 +67,8 @@ for (const scenario of [
           meta.code_challenge_methods_supported = ["plain"];
         return Response.json(meta);
       }
+      if (String(url) === issuer + "/jwks" && scenario === "jwks")
+        return new Response(null, { status: 503 });
       if (String(url) === issuer + "/jwks")
         return Response.json({ keys: [jwk] });
       assert.equal(String(url), issuer + "/token");
@@ -121,7 +124,13 @@ for (const scenario of [
     assert.equal(check.config.observability.enabled, false);
     assert.equal(check.config.preview_urls, false);
     if (["bad discovery", "post only", "plain only"].includes(scenario)) {
-      await assert.rejects(check.launch(issuer, client));
+      await assert.rejects(check.launch(issuer, client), {
+        message: {
+          "bad discovery": "METADATA_MISMATCH_token_endpoint",
+          "post only": "METADATA_BASIC",
+          "plain only": "METADATA_S256",
+        }[scenario],
+      });
       assert.equal(exchanges, 0);
       return;
     }
@@ -165,6 +174,20 @@ for (const scenario of [
           scenario === "tampered" ? "bad" : sealed,
           scenario === "wrong secret" ? "wrong" : secret,
         ),
+        {
+          message: {
+            nonce: "NONCE",
+            issuer: "CLAIMS",
+            aud: "CLAIMS",
+            expired: "TIME",
+            signature: "SIGNATURE_OR_JWKS",
+            jwks: "JWKS_HTTP_503",
+            azp: "CLAIMS",
+            "wrong secret": "TOKEN_HTTP_401_invalid_client",
+            tampered: "RELAY_SHAPE",
+            redirect: "TOKEN_HTTP_302",
+          }[scenario],
+        },
       );
     }
     await assert.rejects(flow.complete(sealed, secret));
