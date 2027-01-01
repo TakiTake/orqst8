@@ -8,7 +8,7 @@
 
 1. [CLI](../scripts/verify-access.mjs) が issuer 配下の discovery と各 URL を照合。標準の認証方式フィールドがあれば優先し、なければ短いフィールドを確認。明示的な非対応は拒否。S256 の記載がなくても必ず S256 を送る。
 2. [一時 Worker](../scripts/access-relay.mjs) は指定ホストの GET /auth/callback のみ処理。state のハッシュと期限を確認し、応答 URL を一時公開鍵で JWE にしてブラウザに返す。秘密鍵と PKCE verifier は CLI メモリだけに存在。Worker はトークン交換・ユーザー登録・セッション発行をせず、D1、KV、アプリの秘密も持たない。
-3. 所有者が自分のブラウザから暗号文を CLI へ一度だけ渡す。CLI は state と戻り先を再検証し、[本番コード](../apps/api-worker/src/production.ts)と同じ oauth4webapi で S256 + client_secret_basic を使用。POST 認証への切替なし。署名は固定の JWKS で RS256、issuer、単一 aud、azp、nonce、発行時刻、期限を検証する。成功時の標準出力は sub 一行だけ。本人の照合・固定は別工程。
+3. 所有者が自分のブラウザから暗号文を CLI へ渡す。CLI は state と戻り先を再検証し、[本番コード](../apps/api-worker/src/production.ts)と同じ oauth4webapi で S256 + client_secret_basic を使用。POST 認証への切替なし。署名は固定の JWKS で RS256、issuer、単一 aud、azp、nonce、発行時刻、期限を検証する。成功時の標準出力は sub 一行だけ。本人の照合・固定は別工程。
 4. これは Access がその組合せで認可コードを交換できるかの検証。誤った verifier を IdP が拒否するか、他人の拒否、再認証時の MFA 強制、鍵更新、失効、本番での動作は別途確認する。
 
 [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) は Browser Integrity Check の対象。通常のブラウザで使い、拒否されれば止める。[Custom Domain は同じアカウントのゾーンが必要](https://developers.cloudflare.com/workers/static-assets/migration-guides/vercel-to-workers/#add-a-custom-domain)。別アカウントのゾーンはそのままでよい。初期の趣味用途に限り workers.dev を候補とし、公開判断は別途行う。
@@ -63,10 +63,14 @@ npm run --silent verify:access -- --preflight
 
 ### 確認後に本人が検証を開始する場合のみ
 
+**終了済みの旧試行の JWE は復元できない。** ページの暗号文はコールバックを包んだもので、検証済み ID トークンではない。秘密鍵・state・nonce・PKCE verifier は A のプロセス内だけにあり、設定 JSON からは復元できない。旧試行を片付け、新規ランダム名で一度開始する。
+
+iPhone では以下の分割モードを推奨。A と B は同じ Linux VM・同じ専用ユーザーで開く。A を終了、再起動、切断しない。同じ OS ユーザーの他プロセスを信頼できない環境では使用しない。従来の一括モードは以下のコマンドから ` -- --session` を除く。その場合は B での検証・再入力はできない。
+
 同じ A で実行する。各プロンプトを待って一行ずつ入力し、期限直前には貼り付けない。
 
 ```bash
-npm run --silent verify:access
+npm run --silent verify:access -- --session
 ```
 
 表示されたファイル名と Temporary redirect を確認。A はそのまま待機。設定は Git 対象外の `.access-check/` に保存され、秘密鍵・クライアント秘密は含まない。入力は非表示。全体の有効時間は約 15 分、ログイン開始後は最長 5 分。時間不足なら中止して片付ける。
@@ -97,13 +101,30 @@ check_relay && npx wrangler deploy --config "$cfg"
 
 実際の URL が A の origin と完全一致し、Dashboard でもログ無効を確認する。違えばログインせず片付けへ。
 
-## ブラウザと A — 所有者が一回だけログイン
+## ブラウザと A・B — 所有者が一回だけログイン
 
 1. Zero Trust → Access controls → Applications → 対象 SaaS OIDC → Edit。Redirect URLs を一時的に **A が表示した HTTPS URL 1 件だけ** にする。末尾は `/auth/callback`。ワイルドカード・末尾スラッシュなし。client、PKCE、ポリシーを再確認。
 2. A がまだ待機中と確認し `READY` と Enter。自分の A が生成した URL だけを専用ブラウザで開く。iPhone では端末のリンクを直接開ける場合はそれを使い、選択コピー時は途中の改行・欠落に注意する。外部の整形サイトや短縮 URL は使わない。issuer と redirect_uri を照合。自分の Cloudflare アカウントで MFA を確認し、ログインする。他人からの URL や応答は使わない。
-3. 戻り先が一時ホストであることを確認。**「暗号文を全文コピー」** をタップし「全文コピーしました」を確認する。失敗した場合は「暗号文を全選択」を押して端末の「コピー」を使う。必要なら暗号文欄を長押しし「すべてを選択」→「コピー」。欄の折り返しは表示だけ。ページ全体やアドレスバーをコピーしない。再読み込みしない。A の「Use the copy button...」がまだ入力待ちの間に一度だけ貼り、Enter。表示が違えば中止。**STOP が出たら追加入力せず、下記の片付けを終えてから新しいランダム名で A と B をやり直す**。前の暗号文や Worker は使い回さない。
-4. A で `Enter client secret locally (hidden).` と表示され、まだ検証プロセスが待機中の場合だけ、本人の管理庫から client secret を入力して Enter。シェルのプロンプトに戻っていたら絶対に貼らない。ブラウザ・引数・Worker に秘密を入れない。
-5. 終了コード 0 で表示された sub を本人の管理庫へ保存する。想定外のユーザーなら破棄。自動登録されない。失敗時は検証を緩めず、時計、URL、client、PKCE、Basic、認証方式と有効期限を再確認する。成功も失敗も次へ進む。
+3. 戻り先が一時ホストであることを確認。**「暗号文を全文コピー」** をタップし「全文コピーしました」を確認する。失敗した場合は「暗号文を全選択」を押して端末の「コピー」を使う。必要なら暗号文欄を長押しし「すべてを選択」→「コピー」。欄の折り返しは表示だけ。ページ全体やアドレスバーをコピーしない。再読み込みしない。
+
+### B — JWE だけを再入力できる独立タスク
+
+分割モードでは A に `Session ready` が出ていることを確認。B は上で deploy に使ったターミナル。引数は公開の一時 Worker 名のみ。コマンドのコピーで暗号文を上書きした場合は、開いたままの検証ページからもう一度全文コピーする。
+
+```bash
+npm run --silent verify:access:token -- "$relay"
+```
+
+- B の `Use the copy button...` が入力待ちの間に暗号文を一行だけ貼り Enter。B は Secret を求めない。従来の一括モードのみ、上のコマンドを省略して A に貼る。
+- **B が STOP RELAY_SHAPE_RETRY または STOP RELAY_DECRYPT_RETRY の場合のみ**、同じページ・同じ試行であることを確認し、A の期限内に B のコマンドだけを再実行できる。再デプロイ・再ログイン不要。改行の手修正や自動結合はしない。B の貼り付け前の Ctrl+C でも A は維持される。
+- B が `Continue in terminal A.` と表示したら A に戻る。自分の B からの操作に対応しない入力要求は拒否して中止する。A は暗号文を受理すると受付を閉じる。以後は交換の通信断や結果不明も含め再利用禁止。`SESSION_CHECK_A` では A の状態を確認し、再送しない。
+- `SESSION_UNAVAILABLE`、`SESSION_PERMISSIONS` では VM・ユーザー・一時名・A の稼働を確認。権限を広げない。A の期限は開始から約 15 分、認可 URL 発行後は最長 5 分で、B から延長できない。認可コード自体が先に失効することもある。期限切れ・中止時は B も Ctrl+C で終了し片付ける。
+- A は `/tmp/<一時Worker名>-<UID>/input.sock` を専用ディレクトリ 0700、ソケット 0600 で作成する。B は所有者と権限を確認し暗号文だけをローカル転送する。外部への JWE 送信や鍵のファイル保存は行わない。通常終了・捕捉可能な中断では削除する。強制終了で残ったパスは再利用しない。
+
+### A — コード交換と ID トークン検証
+
+1. A で `Enter client secret locally (hidden).` と表示され、まだ検証プロセスが待機中の場合だけ、本人の管理庫から client secret を入力して Enter。シェルのプロンプトに戻っていたら絶対に貼らない。ブラウザ・引数・Worker に秘密を入れない。
+2. 終了コード 0 で表示された sub を本人の管理庫へ保存する。想定外のユーザーなら破棄。自動登録されない。失敗時は検証を緩めず、時計、URL、client、PKCE、Basic、認証方式と有効期限を再確認する。成功も失敗も次へ進む。
 
 ## 必ず片付ける
 

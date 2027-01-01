@@ -46,13 +46,54 @@ function secureTerminal() {
 async function run() {
   const api = await import("./verify-access.mjs");
   Failure = api.Failure;
+  const session = await import("./access-session.mjs");
   const args = process.argv.slice(2);
   check(
-    !args.length || (args.length === 1 && args[0] === "--preflight"),
+    !args.length ||
+      (args.length === 1 && ["--preflight", "--session"].includes(args[0])) ||
+      (args.length === 2 && args[0] === "--token"),
     "ARGUMENTS",
   );
   stage = "TTY";
   secureTerminal();
+  let lines;
+  async function read(name, prompt) {
+    lines ??= createInterface({ input: process.stdin, terminal: false })[
+      Symbol.asyncIterator
+    ]();
+    stage = name;
+    hidden();
+    console.error(prompt);
+    const line = await lines.next();
+    check(!line.done, name + "_EOF");
+    return line.value;
+  }
+  function timeout(ms, code) {
+    return setTimeout(() => {
+      console.error("STOP " + code);
+      process.exit(1);
+    }, ms);
+  }
+  const readSealed = () =>
+    read(
+      "RELAY",
+      "Use the copy button. Paste only the complete ciphertext as one line and press Enter (hidden).",
+    );
+  if (args[0] === "--token") {
+    stage = "SESSION_UNAVAILABLE";
+    const timer = timeout(300000, "SESSION_TIMEOUT");
+    try {
+      await session.submit(args[1], async () => {
+        const input = await readSealed();
+        stage = "SESSION_CHECK_A";
+        return input;
+      });
+    } finally {
+      clearTimeout(timer);
+      process.stdin.pause();
+    }
+    return;
+  }
   const {
     ACCESS_ISSUER: issuer,
     ACCESS_CLIENT: client,
@@ -61,7 +102,7 @@ async function run() {
   api.validateHost(host);
   stage = "METADATA";
   await api.metadata(issuer, client);
-  if (args.length) {
+  if (args[0] === "--preflight") {
     console.error("Preflight OK (TTY, inputs, public discovery only)");
     return;
   }
@@ -78,23 +119,6 @@ async function run() {
   } catch (error) {
     check(error.code !== "EEXIST", "SETUP_EXISTS");
     throw error;
-  }
-  const lines = createInterface({ input: process.stdin, terminal: false })[
-    Symbol.asyncIterator
-  ]();
-  async function read(name, prompt) {
-    stage = name;
-    hidden();
-    console.error(prompt);
-    const line = await lines.next();
-    check(!line.done, name + "_EOF");
-    return line.value;
-  }
-  function timeout(ms, code) {
-    return setTimeout(() => {
-      console.error("STOP " + code);
-      process.exit(1);
-    }, ms);
   }
   const timer = timeout(900000, "RELAY_TIMEOUT");
   let login;
@@ -114,19 +138,21 @@ async function run() {
     stage = "RELAY_OPEN";
     const flow = await relay.launch(issuer, client);
     login = timeout(300000, "LOGIN_TIMEOUT");
-    console.error("Open privately within five minutes:", flow.url);
-    const redeem = await flow.open(
-      await read(
-        "RELAY",
-        "Use the copy button. Paste only the complete ciphertext as one line and press Enter (hidden).",
-      ),
-    );
-    const secret = await read(
-      "SECRET",
-      "Enter client secret locally (hidden).",
-    );
-    stage = "TOKEN";
-    process.stdout.write((await redeem(secret)) + "\n");
+    async function finish(redeem) {
+      const secret = await read(
+        "SECRET",
+        "Enter client secret locally (hidden).",
+      );
+      stage = "TOKEN";
+      process.stdout.write((await redeem(secret)) + "\n");
+    }
+    if (args[0] === "--session") {
+      stage = "SESSION_SETUP";
+      await session.serve(relay.config.name, flow, finish);
+    } else {
+      console.error("Open privately within five minutes:", flow.url);
+      await finish(await flow.open(await readSealed()));
+    }
   } finally {
     clearTimeout(timer);
     clearTimeout(login);

@@ -12,6 +12,7 @@
     "init:local": "node scripts/init-local.mjs && npm run db:local && wrangler d1 execute orqst8-local --config wrangler.local.jsonc --local --file infra/local-fixture.sql",
     "build:cloudflare": "node scripts/production-config.mjs && vite build --mode cloudflare --outDir ../../dist-cloudflare",
     "check:cloudflare": "npm run build:cloudflare && wrangler deploy --dry-run --config wrangler.production.jsonc",
+    "verify:access:token": "bash scripts/verify-access.sh --token",
     "verify:access": "bash scripts/verify-access.sh"
   },
   "dependencies": {

@@ -235,13 +235,14 @@ export async function prepare(host) {
     }).toString();
     const deadline = Math.min(expires, seconds() + 300);
     let used = false;
-    async function open(sealed) {
+    async function open(sealed, retryInput = false) {
       requireValid(!used && seconds() < deadline);
-      used = true;
+      used = !retryInput;
       requireValid(
         /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+){4}$/.test(sealed),
         "RELAY_SHAPE",
       );
+      used = true;
       let callback;
       try {
         const { plaintext } = await compactDecrypt(sealed, pair.privateKey, {
@@ -252,6 +253,7 @@ export async function prepare(host) {
           new TextDecoder("utf8", { fatal: true }).decode(plaintext),
         );
       } catch {
+        used = !retryInput;
         throw new Failure("RELAY_DECRYPT");
       }
       requireValid(

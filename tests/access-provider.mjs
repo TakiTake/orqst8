@@ -1,5 +1,10 @@
 import { generateKeyPair, SignJWT, exportJWK } from "jose";
 if (process.argv[1]?.endsWith("/verify-access-cli.mjs")) {
+  if (process.env.CASE === "session-timeout") {
+    const timer = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, ms, ...args) =>
+      timer(fn, ms === 300000 ? 1500 : ms, ...args);
+  }
   if (process.env.CASE === "timeout") {
     const timer = globalThis.setTimeout;
     globalThis.setTimeout = (fn, ms, ...args) =>
@@ -35,6 +40,7 @@ if (process.argv[1]?.endsWith("/verify-access-cli.mjs")) {
         ],
       });
     if (url === issuer + "/token") {
+      if (process.env.CASE === "session-network") throw Error("never-output");
       if (process.env.CASE === "denied")
         return Response.json(
           { error: "invalid_client", error_description: "never-output" },
