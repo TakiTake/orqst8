@@ -17,7 +17,8 @@
 set +x
 git status -sb
 git switch main && git pull --ff-only origin main && git rev-parse HEAD
-npm ci --include=dev
+npm -v
+if [ "$(npm -v)" = 11.19.1 ]; then npm ci --include=dev; else npx --yes npm@11.19.1 ci --include=dev; fi
 export WRANGLER_WRITE_LOGS=false WRANGLER_SEND_METRICS=false
 npx wrangler whoami
 read -rp 'Dedicated account ID: ' CLOUDFLARE_ACCOUNT_ID
@@ -38,6 +39,15 @@ npx wrangler d1 execute orqst8-production --remote --config "$cfg" --command 'SE
 
 - Root `/`、Production branch `main`、Build variables は `NODE_VERSION=24`、`SKIP_DEPENDENCY_INSTALL=1`、`ORQ_D1_ID` に確認済み UUID。実 Secret、sub、GitHub 側の本番資格情報は一切不要。
 - Build command は `npm ci --include=dev && npm run typecheck && npm run build:cloudflare`。
+
+### 自動依存インストールで EUSAGE が出た場合
+
+1. [公式の対処](https://developers.cloudflare.com/workers/ci-cd/builds/troubleshoot/)に従い、ルートの package.json で `packageManager` を `npm@11.19.1` に固定している。Node 24.22.1 で [既定の npm 10.9.2](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/#package-manager-versions) は Vitest 5 等の不足を報告し、11.19.1 は同じ lockfile で成功した。lockfile の削除・再生成、peer 検証の無効化、Build command を npm install に変更する操作は不要。
+2. Settings → Build → **Build variables and secrets** で上記 3 変数を保存し、画面を開き直して production 側の値を確認。Worker 実行時の Variables and Secrets とは別。`SKIP_DEPENDENCY_INSTALL` は `1` または `true`。カスタムコマンド前に `Installing project dependencies: npm clean-install` が出る場合は自動インストールがまだ有効。検出バージョン、Root と変数の適用先を再確認する。
+3. 修正がマージされた **新しい main の SHA と CI 成功** を確認。旧ビルドの Retry は避け、下記の初回コマンドを確認して main の一時 Hook から新規起動する。対象 SHA、npm 11.19.1、カスタムコマンドの成功を確認できなければ昇格しない。既済の D1・認証設定は繰り返さない。
+
+### 候補の作成
+
 - **初回のみ** Deploy command は次の一行。既存 OIDC_CONFIG があれば使わない。[required Secret が未登録だと upload は失敗する](https://developers.cloudflare.com/workers/configuration/secrets/) ため、明示的に認証不能な空オブジェクトを Secret として候補にだけ同梱する。実値は一切入れない。アプリは設定不備で 503。A は昇格禁止。
 
 ```sh

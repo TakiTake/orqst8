@@ -2,6 +2,7 @@
   "name": "orqst8",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "npm@11.19.1",
   "type": "module",
   "scripts": {
     "build": "vite build",
