@@ -24,6 +24,7 @@ Cloudflare Native / GitOps / Protocol Agnostic
 | [Cloudflare Delivery](docs/cloudflare-delivery.md) | Workers Builds、CD、昇格・マイグレーション |
 | [Threat Model](docs/threat-model.md) | 脅威と対策、残余リスク |
 | [MVP Roadmap](docs/roadmap.md) | 無料枠、段階的な開発、受入条件 |
+| [タスクルームと協調設計](docs/task-room-orchestration.md) · [長期ロードマップ](docs/orchestration-roadmap.md) | 役割別の分析、計画の改訂、所有者の判断、独立レビュー（将来案） |
 | [Provider Compatibility](docs/provider-compatibility.md) | 公式確認・報告・未検証の区別 |
 | [References](docs/references.md) | 根拠資料 |
 | [Validation](docs/validation.md) | 実施した検証と未実施の範囲 |
