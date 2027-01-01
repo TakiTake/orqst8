@@ -29,7 +29,7 @@ console.log(JSON.stringify({
   production_settings: {
     root_directory: "/",
     build_token_uuid: BUILD_TOKEN_UUID,
-    build_command: "npm ci && npm run typecheck && npm run build:cloudflare",
+    build_command: "npm ci --include=dev && npm run typecheck && npm run build:cloudflare",
     deploy_command: 'test "$WORKERS_CI_BRANCH" = main && test -f wrangler.production.jsonc && ./node_modules/.bin/wrangler versions upload --config wrangler.production.jsonc',
     environment_variables: {
       ORQ_D1_ID: { value: ORQ_D1_ID, is_secret: false },

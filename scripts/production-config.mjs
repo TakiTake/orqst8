@@ -19,6 +19,7 @@ writeFileSync(
       compatibility_date: "2026-08-01",
       workers_dev: false,
       preview_urls: false,
+      observability: { enabled: false, logs: { enabled: false, invocation_logs: false }, traces: { enabled: false } },
       vars: { ORQ_ENV: "production" },
       secrets: { required: ["OIDC_CONFIG"] },
       assets: {

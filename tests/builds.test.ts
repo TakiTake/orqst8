@@ -41,6 +41,7 @@ it("plans only main candidate uploads and blocks missing config or other branche
   expect(body.production_settings.environment_variables.ORQ_D1_ID.value).toBe(
     inputs.ORQ_D1_ID,
   );
+  expect(body.production_settings.build_command).toContain("npm ci --include=dev");
   expect(body.production_settings.build_command).toContain(
     "npm run build:cloudflare",
   );
@@ -78,6 +79,7 @@ it("generates isolated production bindings and refuses stale or missing input", 
     main: "apps/api-worker/src/production.ts",
     workers_dev: false,
     preview_urls: false,
+    observability: { enabled: false, logs: { enabled: false, invocation_logs: false }, traces: { enabled: false } },
     vars: { ORQ_ENV: "production" },
     secrets: { required: ["OIDC_CONFIG"] },
     assets: { directory: "./dist-cloudflare", run_worker_first: true },
