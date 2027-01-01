@@ -56,13 +56,15 @@ def exercise(case, expected):
                     import fs from 'node:fs';
                     const vars = JSON.parse(fs.readFileSync(process.argv[1])).vars;
                     const r = await relay.fetch(new Request(fs.readFileSync(0,'utf8')),vars);
-                    console.log((await r.text()).split('<pre>')[1].split('</pre>')[0]);
+                    console.log((await r.text()).split('</textarea>')[0].split('>').pop());
                     """
                     sealed = subprocess.check_output(
                         ["node", "--input-type=module", "-e", js, str(config)],
                         text=True, input=url).strip()
+                if case == "partial":
+                    sealed = sealed[:50]
                 p.sendline(sealed)
-                if case != "decrypt":
+                if case not in ("decrypt", "partial"):
                     wait("Enter client secret locally")
                     assert sealed not in p.before
                     hidden()
@@ -84,6 +86,7 @@ for scenario, result in {
     "valid": "owner-success", "denied": "STOP TOKEN_HTTP_401_invalid_client",
     "preflight": r"Preflight OK \(TTY, inputs, public discovery only\)", "issuer": "STOP ACCESS_ISSUER_SHAPE_OR_CLIENT",
     "network": "STOP METADATA_NETWORK", "status": "STOP METADATA_HTTP_503",
+    "partial": "STOP RELAY_SHAPE",
     "decrypt": "STOP RELAY_DECRYPT", "timeout": "STOP RELAY_TIMEOUT",
     "interrupt": "STOP INTERRUPTED",
 }.items():

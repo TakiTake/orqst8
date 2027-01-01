@@ -118,7 +118,7 @@ async function run() {
     const redeem = await flow.open(
       await read(
         "RELAY",
-        "Paste only the sealed page text and press Enter (hidden).",
+        "Use the copy button. Paste only the complete ciphertext as one line and press Enter (hidden).",
       ),
     );
     const secret = await read(

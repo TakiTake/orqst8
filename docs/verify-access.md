@@ -54,7 +54,8 @@ npm run --silent verify:access -- --preflight
 | METADATA_MISMATCH_*、CAPABILITY、BASIC、S256 | 同一アプリの issuer、各 endpoint、PKCE と認証方式を確認。非対応なら停止。 |
 | SETUP_KEY、SETUP_WRITE、SETUP_EXISTS | 実行環境、書き込み権限、同名の前回設定を確認。上書きせず前回の片付け後に新しいランダム名で再開。 |
 | READY_INPUT、*_EOF、*_TIMEOUT、FLOW_EXPIRED_OR_USED | READY は大文字のみ。入力中断・期限切れは再利用不可。 |
-| RELAY_* | 表示された一時ホスト、同じ試行の暗号文全体、state、戻り先を確認。Secret を入れず片付ける。 |
+| RELAY_SHAPE | 復号前の形式エラー。CLI は最初の改行までを読むため、途中改行、部分コピー、空白、説明文の混入で起こり得る。Allow ログがあってもトークン交換はまだ。Secret は入力しない。 |
+| その他の RELAY_* | 表示された一時ホスト、同じ試行の暗号文全体、state、戻り先を確認。Secret を入れず片付ける。 |
 | SECRET_SHAPE、TOKEN_* | invalid_client は client と保管中の秘密、Basic 対応を確認。invalid_grant は期限・再利用・redirect・PKCE を確認。いずれも原因の確定ではない。 |
 | JWKS_*、SIGNATURE_OR_JWKS、CLAIMS、NONCE、TIME | 鍵、署名、issuer、audience、nonce、時計を確認。検証を省略しない。 |
 
@@ -99,8 +100,8 @@ check_relay && npx wrangler deploy --config "$cfg"
 ## ブラウザと A — 所有者が一回だけログイン
 
 1. Zero Trust → Access controls → Applications → 対象 SaaS OIDC → Edit。Redirect URLs を一時的に **A が表示した HTTPS URL 1 件だけ** にする。末尾は `/auth/callback`。ワイルドカード・末尾スラッシュなし。client、PKCE、ポリシーを再確認。
-2. A がまだ待機中と確認し `READY` と Enter。自分の A が生成した URL だけを専用ブラウザで開く。issuer と redirect_uri を照合。自分の Cloudflare アカウントで MFA を確認し、ログインする。他人からの URL や応答は使わない。
-3. 戻り先が一時ホストであることを確認。表示される **ページ本文の暗号文だけ** を A の入力待ちに貼って Enter。アドレスバーの URL は使わない。再読み込みしない。表示が違えば中止。
+2. A がまだ待機中と確認し `READY` と Enter。自分の A が生成した URL だけを専用ブラウザで開く。iPhone では端末のリンクを直接開ける場合はそれを使い、選択コピー時は途中の改行・欠落に注意する。外部の整形サイトや短縮 URL は使わない。issuer と redirect_uri を照合。自分の Cloudflare アカウントで MFA を確認し、ログインする。他人からの URL や応答は使わない。
+3. 戻り先が一時ホストであることを確認。**「暗号文を全文コピー」** をタップし「全文コピーしました」を確認する。失敗した場合は「暗号文を全選択」を押して端末の「コピー」を使う。必要なら暗号文欄を長押しし「すべてを選択」→「コピー」。欄の折り返しは表示だけ。ページ全体やアドレスバーをコピーしない。再読み込みしない。A の「Use the copy button...」がまだ入力待ちの間に一度だけ貼り、Enter。表示が違えば中止。**STOP が出たら追加入力せず、下記の片付けを終えてから新しいランダム名で A と B をやり直す**。前の暗号文や Worker は使い回さない。
 4. A で `Enter client secret locally (hidden).` と表示され、まだ検証プロセスが待機中の場合だけ、本人の管理庫から client secret を入力して Enter。シェルのプロンプトに戻っていたら絶対に貼らない。ブラウザ・引数・Worker に秘密を入れない。
 5. 終了コード 0 で表示された sub を本人の管理庫へ保存する。想定外のユーザーなら破棄。自動登録されない。失敗時は検証を緩めず、時計、URL、client、PKCE、Basic、認証方式と有効期限を再確認する。成功も失敗も次へ進む。
 

@@ -153,7 +153,7 @@ for (const scenario of [
       callback.searchParams.set("access_token", "never-output");
     const response = await relay.fetch(new Request(callback), vars);
     const page = await response.text();
-    const sealed = page.match(/<pre>([^<]+)<\/pre>/)?.[1];
+    const sealed = page.match(/<textarea [^>]+>([^<]+)<\/textarea>/)?.[1];
     assert.equal(page.includes(code), false);
     assert.equal(response.headers.get("cache-control"), "no-store");
     if (
@@ -230,7 +230,17 @@ test("production-format relay bundle runs on workerd without service bindings", 
     const r = await mf.dispatchFetch(url);
     assert.equal(r.status, 200);
     const text = await r.text();
-    assert.match(text, /<pre>[\w.-]+<\/pre>/);
+    assert.match(text, /<textarea [^>]+>[\w.-]+<\/textarea>/);
+    const nonce = text.match(/<script nonce="([a-f0-9-]+)">/)?.[1];
+    assert.ok(nonce);
+    const policy = r.headers.get("content-security-policy");
+    assert.ok(policy.includes("default-src 'none'"));
+    assert.ok(policy.includes("script-src 'nonce-" + nonce + "'"));
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+    assert.ok(text.includes('history.replaceState(null,"","/done")'));
+    assert.ok(text.includes('navigator.clipboard.writeText(field.value)'));
+    assert.ok(text.includes('field.setSelectionRange(0, field.value.length)'));
     assert.ok(!text.includes(state) && !text.includes("synthetic-code"));
     assert.equal(
       (await mf.dispatchFetch(config.vars.ORIGIN + "/api/commands")).status,
