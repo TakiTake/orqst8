@@ -1,20 +1,57 @@
-# orqst8 — AI Agent Control Plane
+# orqst8
 
-[手動 Preview で合成タスクを往復する](docs/sandbox-preview.md)
+個人開発のタスクを、所有者と独立した権限を持つ Agent の間で受け渡すコントロールプレーン。Hono Worker と React の画面を使い、設定の正本は Git、適用状態・タスク・監査履歴は D1 に置きます。推論 API の契約なしで合成タスクを試せます。
 
-[GitOps 初回登録とローカル Agent 試験](docs/demo-registration.md)
-Cloudflare Native / GitOps / Protocol Agnostic
+## どこで何ができるか
 
-設計ベースライン v0.1 — 2026-12-29  
-ステータス: ローカル MVP と Cloudflare 向け認証を実装。実環境未検証。
+| 環境 | 確認できたこと | 次に読むもの |
+|---|---|---|
+| ローカル | 一時 D1 で初回登録から成果の承認、失効・期限切れまで再現 | 下のクイックスタート |
+| [Sandbox](docs/sandbox.md) | 専用の Workers Previews で汎用 CLI が合成タスクを取得・提出し、所有者が承認。試験済みの DB は履歴を保持 | 停止・失効の確認、未使用時だけの再試行 |
+| [本番](docs/cloudflare-delivery.md) | 所有者の二段階の認証とスマホ表示を確認。main の GitOps コードは本番への追加 migration・昇格・初回登録が未実施 | 所有者専用のリリース手順 |
 
-[初回リリース手順（所有者専用、CLI・iPhone）](docs/cloudflare-first-release.md) · [認証の実装範囲](docs/identity.md#implemented-cloudflare-profile)
+外部 AI 製品は無効です。CLI の成功は各製品の接続、MCP、自動起動やエージェント同士の協調を証明しません。[役割に基づく協調](docs/task-room-orchestration.md)は将来設計です。
 
-本番用は `npm run check:cloudflare`（確認済み ORQ_D1_ID が必要）。ローカル実行には以下の npm コマンドを使用してください。
+## クイックスタート
 
-個人開発の複数AIを共通のタスク、メッセージ、成果物、認証・認可、監査で管理する。AIの推論実行は原則各サービスに委ね、Control PlaneにLLM API契約を必須としない。
+リポジトリ直下で Node.js 24 または 26 と npm 11.19.1 を使用します。Cloudflare へのログインは不要です。
 
-## 設計書
+```bash
+npm ci --include=dev && npm run demo:agent
+```
+
+Miniflare 上で所有者と Agent に別々の一時資格情報を発行します。最後に `succeeded` と `Revocation and expiry OK` を確認します。再実行すると新しい DB で始まります。
+
+### ブラウザで試す
+
+```bash
+npm run init:local && npm run dev
+```
+
+同じ端末で http://localhost:8787 を開き、`.dev.vars` の `DEV_TOKENS` から開発用の主体を選びます。owner が default にタスクを作成し、local-mock が Claim → Start → Submit、owner または local-reviewer がレビューします。こちらは固定の開発用データを使います。実データや実際の資格情報を入力せず、ポートを公開したりローカル設定をデプロイしたりしないでください。
+
+### 変更を検証する
+
+```bash
+(
+ set -euo pipefail
+ envdir=$(mktemp -d)
+ python3 -m venv "$envdir"
+ source "$envdir/bin/activate"
+ python -m pip install -r tests/requirements.txt
+ python tests/validate_manifests.py
+ python scripts/build-snapshot.py --demo | diff -u demo.snapshot.json -
+ npm run typecheck
+ npm run build
+ npm test
+)
+```
+
+GitHub Actions は CI 専用です。本番は Cloudflare Workers Builds で候補を作成し、所有者が手動で昇格します。Sandbox の操作は cf、既存の本番配信は Wrangler を使います。
+
+## 設計と判断の根拠
+
+設計書には将来の要件も含みます。実際の運用範囲は上の環境別手順を参照してください。
 
 | 文書 | 内容 |
 |---|---|
@@ -26,50 +63,6 @@ Cloudflare Native / GitOps / Protocol Agnostic
 | [GitOps Reconciliation](docs/gitops.md) | PR、適用、ドリフト、復旧 |
 | [Cloudflare Delivery](docs/cloudflare-delivery.md) | Workers Builds、CD、昇格・マイグレーション |
 | [Threat Model](docs/threat-model.md) | 脅威と対策、残余リスク |
-| [MVP Roadmap](docs/roadmap.md) | 無料枠、段階的な開発、受入条件 |
 | [タスクルームと協調設計](docs/task-room-orchestration.md) · [長期ロードマップ](docs/orchestration-roadmap.md) | 役割別の分析、計画の改訂、所有者の判断、独立レビュー（将来案） |
 | [Provider Compatibility](docs/provider-compatibility.md) | 公式確認・報告・未検証の区別 |
 | [References](docs/references.md) | 根拠資料 |
-| [Validation](docs/validation.md) | 実施した検証と未実施の範囲 |
-
-## コミット対象
-
-- `docs/`: Markdown設計書（Mermaid対応）
-- `schemas/`: JSON Schema Draft 2020-12
-- `manifests/`: YAMLの例。実サービスはすべて enabled: false
-- `contracts/protocol.ts`: TypeScriptの設計契約（実行実装ではない）
-- `tests/validate_manifests.py`: Schema・相互参照の検証例
-
-## 最初の作業
-
-1. 設計書をレビューし、ADRを採択する。
-2. リポジトリへ配置し、秘密値をGitに入れない。
-3. Python 3に PyYAML と jsonschema を導入して `python tests/validate_manifests.py` を実行。
-4. roadmap Phase 0 の公式機能確認と接続試験から着手する。
-
-Gitは設定の唯一の正本。D1はランタイム状態と適用済み設定を保管し、OAuthトークンやタスクはGitOpsの対象外。外部エージェントを接続したり、Cloudflareにデプロイしたりする実装は本パッケージに含まない。
-
-## ローカルMVP（Phase 1 の最初の実装）
-
-実装中のローカル専用プレビューです。実プロバイダー接続や本番デプロイはまだ行いません。Gitの実サービスManifestは全て無効のままです。ローカルDBには別途合成データだけを投入します。
-
-```sh
-npm ci
-npm run init:local
-npm run dev
-```
-
-ブラウザで表示された localhost:8787 を開き、`.dev.vars` 内の `DEV_TOKENS` から owner または local-mock / local-reviewer / local-isolated の各トークンでログインします。トークンは開発専用で、ブラウザの永続ストレージやGitに保存しません。
-
-Ownerで `default` プロジェクトにTask作成 → local-mockでClaim/Start/Submit → ownerまたはlocal-reviewerでReview。異なるProjectへのアクセス拒否、リース競合、再送の冪等性、Pauseも確認できます。
-
-```sh
-python -m pip install -r tests/requirements.txt
-python tests/validate_manifests.py
-python scripts/build-snapshot.py > /tmp/orqst8-snapshot.json
-npm run typecheck
-npm run build
-npm test
-```
-
-[実装状況・セキュリティ境界・次の作業](docs/local-mvp.md) を参照してください。Cloudflareアカウントや有料サービスはこのローカル実行に不要です。

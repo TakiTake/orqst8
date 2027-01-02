@@ -1,5 +1,7 @@
 # Architecture
 
+目標構成を含む。現行の実装・検証範囲は [README](../README.md) を参照。
+
 ## Goals / Non-goals
 
 - 複数ベンダーのAIを招待し、タスクの取得・委譲・レビュー・成果物登録を可視化する。

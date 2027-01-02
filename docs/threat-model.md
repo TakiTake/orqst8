@@ -1,5 +1,7 @@
 # Threat model
 
+This model includes planned mitigations. See [current boundaries](identity.md) and the [Sandbox](sandbox.md) for deployed profiles.
+
 ## Scope
 
 Internet-facing control plane; single authorized owner; third-party AI services and their connectors are untrusted with respect to instructions, model outputs, and supplied IDs. Git repository is a trusted desired-state source only after branch/review verification. Cloudflare, GitHub and IdP are trusted infrastructure with provider residual risks. Data sent to a vendor may be retained under its own terms. No production company secrets or regulated data in personal environment.
