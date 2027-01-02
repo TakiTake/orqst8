@@ -80,7 +80,7 @@ python3 scripts/owner-secret.py
 
 最後はオフライン形式検査のみ。非表示でサブドメインのラベルだけ、同一 client ID、Issuer（discovery URL ではない）、一致した sub、client secret の順。本人が discovery と issuer 配下の /authorization、/token、/jwks、予定 origin を照合する。ヘルパーは JSON をメモリで生成して本番パーサーで検査し、machineAudience を含めない。クリップボード同期禁止。非表示でなければ即中止。
 
-**本人の投入承認後だけ** `python3 scripts/owner-secret.py --put`。A の ID、確認語 PUT、同じ設定値を入力。直前に最新版を再照合し Wrangler の標準入力へ渡す。エラー・切断時は再送せず版履歴を確認。意図しない版へ渡った疑いがあれば閉鎖を保ち旧秘密を失効。新しい版 B の ID と変更が Secret のみであること、旧版へのトラフィックが変わっていないことを確認する。
+**本人の投入承認後だけ** `python3 scripts/owner-secret.py --put`。A の ID、確認語 PUT、同じ設定値を入力。直前に最新版を再照合し Wrangler の標準入力へ渡す。エラー・切断時は再送せず版履歴を確認。意図しない版へ渡った疑いがあれば閉鎖を保ち旧秘密を失効。成功時の `Private version B ID` は本人だけで控える。旧版のヘルパーはこの ID を表示しなかった。`NEW_VERSION_METADATA_OK`（A/B の script etag 一致・両版の binding 確認・B が一覧の最新）と、管理画面で変更が Secret のみであること、旧版へのトラフィックが変わっていないことを確認する。
 
 ## 5　昇格と公開は別の承認
 
@@ -89,3 +89,35 @@ python3 scripts/owner-secret.py
 3. **公開の別承認後のみ** Settings → Domains & Routes で対象の workers.dev だけ有効化。Version URLs は無効のまま。設定の `workers_dev:false` は閉鎖時の安全な既定。これは意図的な手動差分。[版操作とトリガーは別](https://developers.cloudflare.com/workers/versions-and-deployments/deployment-management/)。通常の deploy や triggers deploy は使わず、今後も毎回実際のルートを照合する。自動再公開禁止。
 4. まず別の未認証ブラウザで /、/auth/callback（クエリなし）、/api/commands を確認。Access の認証要求または拒否だけでアプリ画面・データが出ないこと。別アカウントも拒否されること。次に本人の新規プライベートセッションで外側の Allow → 内側のログイン画面（データなし）→「オーナーとしてログイン」→ bootstrap と「再開」ボタン表示を確認。**再開は押さない**。二層のイベントを区別し、ログアウト後再読込で内側ログインに戻ることを確認。外側のセッションは別。アプリ側は最長 15 分。D1 に認証用の一時書き込みは発生する。手順 2 の SELECT で停止維持を再確認。
 5. 異常・想定外の許可なら即 workers.dev を無効化し、Access は外さない。Builds 停止、アクセス拒否と版を確認。必要なら閉鎖したまま記録済みの安全な旧版に手動で戻す。A や失効済み秘密の版には戻さない。DB は戻らない。侵害時のみ本人が[失効手順](cloudflare-first-release.md#6-停止失効復旧)を実施。秘密・URL・ヘッダー・ログ全文は共有しない。
+
+## 6　初回にルートと /auth/diagnostic が両方 503 のとき
+
+**workers.dev を閉じ、Access は維持。** 自動ビルド、手動更新、ログ収集を止め、手順 3 の空設定 upload や手順 4 の再投入は行わない。D1 の再初期化も不要。旧コードで両方が JSON の `unavailable` なら、ASSETS を呼ばない /auth/* にも共通する設定解析の例外が有力。ORQ_ENV・DB の欠落は空の 503、origin の不一致は 403。Secret の名前は空設定 A にも存在する。
+
+### 公開不要の読み取り確認
+
+レビューしたこの版の作業コピーで手順 2 の専用アカウントと D1 UUID を同じ端末に export し、生成済み設定と固定 Wrangler を使用。下記は新しい Worker 版を作らない。診断用 PR のデプロイも不要。
+
+```bash
+set +x
+npm ls wrangler --depth=0
+python3 scripts/owner-secret.py --inspect
+```
+
+入力は **Secret 変更で作られた版 B の ID** だけ。Deployment ID や現在表示中の版を推測で入れない。以前の控えがなければ `?`。Deployments の時刻・作者・変更履歴を、承認した A の build SHA と Secret 変更時刻に照らし、B を独立に確認できなければ停止。共有は固定コードのみ。CLI の生出力、認証情報、URL、設定値を共有しない。
+
+| 結果 | 判断 |
+|---|---|
+| ACCOUNT_ID / DB_ID | export 漏れや形式を修正し、読み取り確認だけ再実行。 |
+| TRAFFIC / ACTIVE_MISMATCH | 単一の B 100% を確認できない。B の由来・binding・排他を確認できれば、本人承認後に既存 B の手動昇格だけを検討。 |
+| BINDING_* / DB_MISMATCH / ENV_OR_EXTRA_BINDINGS | 版ごとの DB・ASSETS・ORQ_ENV・OIDC_CONFIG の型や対象を確認できない。設定の欠落と API 表示の差異を切り分ける。 |
+| LATEST_DIFFERS / LABEL_UNCONFIRMED / VERSION_UNCONFIRMED | 最新の deployable 版、既定の Secret 更新メッセージ、B の控えのいずれかが未確認。最新版を自動採用しない。 |
+| ACTIVE_MATCH / ACTIVE_BINDINGS_OK | 指定した版の稼働や binding の存在だけを示す。Secret の中身やログイン成功の証明にはならない。 |
+
+[deployments status](https://developers.cloudflare.com/workers/wrangler/commands/workers/#deployments-status) の versions[].version_id を [versions view](https://developers.cloudflare.com/workers/wrangler/commands/workers/#versions-view) で参照し、[resources.bindings](https://developers.cloudflare.com/api/resources/workers/subresources/scripts/subresources/versions/methods/get/) の secret_text 等を端末内だけで照合する。既定メッセージは変更可能で証明には使えない。[固定版の put](https://github.com/cloudflare/workers-sdk/blob/wrangler%404.177.0/packages/wrangler/src/versions/secrets/put.ts) は非対話 stdin の末尾空白を取り除き文字列を送る。ヘルパーは JSON を一度だけ生成し、シェル引用符を加えない。[Secret の継承](https://developers.cloudflare.com/workers/configuration/secrets/) では省略した既存 Secret が残り得る。空設定を明示的に同梱すると再び無効になる。
+
+### 版が正しくても原因不明なら
+
+既存版に新しい診断コードは出ない。必要なら別途レビュー・本人承認・由来確認を経て、明示的な空設定を付けずに通常の候補を作成する。継承元が不明なら進めない。手順 5 の承認・保護条件を満たす場合に限り、外側 Access 内でクエリなしの GET /auth/diagnostic を確認後、再閉鎖する。設定が正常なら 404 のまま。設定異常は 503 のまま、`config_missing`（欠落・空文字・型）、`config_json`（解析不能）、`config_empty`（空オブジェクト）、`config_shape`（必須項目等が不正）だけを区別する。通常画面には詳細を出さない。
+
+設定不備を特定し、正しい既存 B がなく、対象コード・binding・最新の承認版と排他を証明できた場合のみ、本人の再承認後に手順 4 で新しい B を作る。不明のまま再送・昇格・再公開しない。

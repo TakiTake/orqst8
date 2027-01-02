@@ -59,7 +59,27 @@ beforeAll(async () => {
   });
   try {
     for (const path of ["/", "/auth/callback", "/api/inbox"]) {
-      expect((await disabled.dispatchFetch(origin + path)).status).toBe(503);
+      const response = await disabled.dispatchFetch(origin + path);
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ ok: false, code: "unavailable" });
+    }
+    for (const [raw, code] of [
+      ["{}", "config_empty"],
+      ["", "config_missing"],
+      ["{invalid", "config_json"],
+      [JSON.stringify({secret: "never-output"}), "config_shape"],
+    ]) {
+      await disabled.setOptions({
+        modules: true,
+        script: bundle.outputFiles[0].text,
+        compatibilityDate: "2026-08-01",
+        d1Databases: ["DB"],
+        bindings: { ORQ_ENV: "production", OIDC_CONFIG: raw },
+      });
+      const response = await disabled.dispatchFetch(origin + "/auth/diagnostic");
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({ ok: false, code });
     }
   } finally {
     await disabled.dispose();
@@ -270,4 +290,8 @@ it("refuses another host, cross-origin login and local bearer credentials", asyn
   );
   expect((await inbox("a".repeat(43))).status).toBe(401);
   expect((await post("/api/commands")).status).toBe(401);
+});
+
+it("keeps the diagnostic path closed with valid settings", async () => {
+  expect((await mf.dispatchFetch(origin + "/auth/diagnostic")).status).toBe(404);
 });

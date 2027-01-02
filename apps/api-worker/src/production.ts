@@ -57,7 +57,26 @@ app.use("*", async (c, next) => {
   c.header("Referrer-Policy", "no-referrer");
   c.header("X-Content-Type-Options", "nosniff");
   if (c.env.ORQ_ENV !== "production" || !c.env.DB) return c.body(null, 503);
-  const s = parseSettings(c.env.OIDC_CONFIG);
+  let s: Settings;
+  try {
+    s = parseSettings(c.env.OIDC_CONFIG);
+  } catch {
+    // No new successful route. Only classify configuration failure for this probe.
+    if (c.req.method !== "GET" || c.req.path !== "/auth/diagnostic")
+      return c.json({ ok: false, code: "unavailable" }, 503);
+    const raw = c.env.OIDC_CONFIG;
+    let code = "config_missing";
+    if (typeof raw === "string" && raw.length) {
+      try {
+        const value = JSON.parse(raw);
+        code = value && typeof value === "object" && !Array.isArray(value) &&
+          Object.keys(value).length === 0 ? "config_empty" : "config_shape";
+      } catch {
+        code = "config_json";
+      }
+    }
+    return c.json({ ok: false, code }, 503);
+  }
   if (s.origin !== new URL(c.req.url).origin) return c.body(null, 403);
   c.set("settings", s);
   c.header(
