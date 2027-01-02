@@ -1,0 +1,86 @@
+import { validate, inspect } from "../apps/owner-probe/tool.mjs";
+import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+const observability = {
+  enabled: false,
+  logs: { enabled: false, invocation_logs: false },
+  traces: { enabled: false },
+};
+const bundle = { schemaVersion: 1 };
+const config = {
+  name: "orqst8-sandbox",
+  main: "../apps/sandbox/owner.ts",
+  compatibility_date: "2026-08-01",
+  workers_dev: false,
+  preview_urls: true,
+  observability,
+  previews: {
+    observability,
+    d1_databases: [
+      {
+        binding: "DB",
+        database_id: randomUUID(),
+        database_name: "orqst8-sandbox-trial",
+      },
+    ],
+    vars: {
+      HOST: "trial-orqst8-sandbox.test.workers.dev",
+      TEAM: "test",
+      AUD: "a".repeat(64),
+      OWNER_HASH: "b".repeat(64),
+      SERVICE_HASH: "c".repeat(64),
+    },
+    define: {
+      ORQ_DESIRED: JSON.stringify(
+        JSON.stringify({
+          ...bundle,
+          sha: "0f0ae1e9291b426d718f59205e2478ffbc4f2b3a",
+        }),
+      ),
+    },
+  },
+};
+const out = validate(config, bundle);
+assert.deepEqual(Object.keys(out.previews).sort(), ["observability", "vars"]);
+assert.deepEqual(Object.keys(out.previews.vars).sort(), [
+  "AUD",
+  "HOST",
+  "OWNER_HASH",
+  "TEAM",
+  "UNTIL",
+]);
+for (const bad of [
+  { name: "orqst8" },
+  { workers_dev: true },
+  { preview_urls: false },
+  { vars: {} },
+  { previews: { ...config.previews, define: {} } },
+])
+  assert.throws(() => validate({ ...config, ...bad }, bundle));
+process.env.CLOUDFLARE_ACCOUNT_ID = "1".repeat(32);
+const fake = () => JSON.stringify({ type: "oauth", token: "test-only" });
+assert.equal(
+  await inspect(fake, async (url, opts) => {
+    assert.equal(
+      url,
+      "https://api.cloudflare.com/client/v4/accounts/" +
+        "1".repeat(32) +
+        "/workers/scripts/orqst8-sandbox/subdomain",
+    );
+    assert.equal(opts.method, "GET");
+    assert.equal(opts.redirect, "error");
+    return Response.json({
+      success: true,
+      result: { enabled: false, previews_enabled: true },
+    });
+  }),
+  "PARENT_OFF_PREVIEWS_ON",
+);
+await assert.rejects(
+  inspect(
+    () => JSON.stringify({ type: "api_key" }),
+    () => {
+      throw Error();
+    },
+  ),
+);

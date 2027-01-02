@@ -1,5 +1,6 @@
 # Cloud Shell と iPhone で試す手動 Worker Previews
 
+ログイン後に白い場合は [Owner Preview 診断](owner-preview-probe.md) を参照。
 #14 の登録処理を使う独立した試験。**#14 の本番 migration・昇格・登録は不要**。既存 Worker、本番 D1、本番 Access、OIDC、machine_grants、Preview Builds の設定をすべて維持する。Cloudflare の操作は本人だけが行う。実データや AI 接続は使用しない。
 
 ## 0. ローカル確認と前提
