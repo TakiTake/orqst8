@@ -1,5 +1,7 @@
 # Declarative manifests
 
+以下は設計上の要件。現行の適用範囲は [GitOps](gitops.md) の合成デモ 3 文書に限定する。
+
 ## API
 `apiVersion: agents.example.io/v1alpha1` は本プロジェクト内の仮名前空間。Agent、Project、AccessPolicyを採用し、各ファイル1リソース。名前は小文字DNS-label型の安定ID（1–63文字）、変更は新規主体として扱う。本番では固有ドメインを決める。
 

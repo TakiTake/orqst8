@@ -1,6 +1,17 @@
 # GitOps reconciliation
 
-Implemented scope: [one owner-approved bootstrap registration](demo-registration.md). The broader publisher, updates, removal and reconciliation below are future design.
+Implemented scope: [one owner-approved bootstrap registration](cloudflare-delivery.md). The broader publisher, updates, removal and reconciliation below are future design.
+
+## 変更をレビューする
+
+制限は public、同時 1 件、日次 5 件、委任なし。developer は担当作業・成果・メッセージに限定。verified は合成試験に限定。ほかの Agent は無効で、既存サンプル群は投影しない。正本は manifests 以下の YAML。認証情報を入れない。変更時は Python で tests/requirements.txt を導入し、次を実行する。
+
+```sh
+python scripts/build-snapshot.py --demo > /tmp/orq-demo.json && cp /tmp/orq-demo.json demo.snapshot.json
+git diff -- manifests demo.snapshot.json
+```
+
+CI は全件の schema・参照を検査し生成物と比較。[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) は main と checkout の SHA 一致、全 YAML のパス・バイトハッシュ、対象 3 文書の正規化 SHA-256 を検査し [define](https://developers.cloudflare.com/workers/wrangler/configuration/#define) で同梱する。Git が使えない場合や SHA 不明なら停止。手元の通常の dry-run は同梱なし。実行時も内容と許可範囲を再検査する。適用 API が受け取るのは比較値のみ。任意の文書を送れない。
 
 ## Target pipeline
 
@@ -23,7 +34,7 @@ flowchart TD
   S --> L[Scheduled drift check]
 ```
 
-GitHub Actions is CI only (schema/YAML validation, tests, permission diff, no production credentials). Cloudflare Workers Builds connects directly to protected main and owns delivery: build the candidate, upload a version, and promote it only after owner approval. Manifest apply is a separate authenticated operations step after promotion, not a side effect of candidate upload. See [Cloudflare delivery](cloudflare-delivery.md). Apply bundles carry repository, branch, commit SHA, content hash, schemaVersion and deployment generation. Verify the reviewed current main SHA, active Worker version and expected active revision before accepting scoped Cloudflare-side publish credentials; GitHub Actions never holds these credentials. Use HTTPS, nonce/replay protection and CAS; never expose this route in agent adapters or include secrets in a snapshot.
+GitHub Actions is CI only (schema/YAML validation, snapshot comparison, tests, no production credentials). Cloudflare Workers Builds connects directly to protected main and owns delivery: build the candidate, upload a version, and promote it only after owner approval. Manifest apply is a separate authenticated operations step after promotion, not a side effect of candidate upload. See [Cloudflare delivery](cloudflare-delivery.md). Apply bundles carry repository, branch, commit SHA, content hash, schemaVersion and deployment generation. Verify the reviewed current main SHA, active Worker version and expected active revision before accepting scoped Cloudflare-side publish credentials; GitHub Actions never holds these credentials. Use HTTPS, nonce/replay protection and CAS; never expose this route in agent adapters or include secrets in a snapshot.
 
 ## Reconcile algorithm
 
