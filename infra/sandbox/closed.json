@@ -1,0 +1,19 @@
+{
+  "name": "orqst8-sandbox",
+  "main": "closed.js",
+  "previews": {
+    "observability": {
+      "enabled": false,
+      "logs": { "enabled": false, "invocation_logs": false },
+      "traces": { "enabled": false }
+    }
+  },
+  "compatibility_date": "2026-08-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

@@ -33,6 +33,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run demo:agent
+      - run: node tests/preview-config.mjs
       - run: python tests/owner-secret.py
       - name: Bundle isolated Worker with ephemeral CI-only database identifier
         run: |
