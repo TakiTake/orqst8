@@ -1,0 +1,12 @@
+apiVersion: agents.example.io/v1alpha1
+kind: AccessPolicy
+metadata:
+  name: demo-sandbox
+spec:
+  projectRef: demo-sandbox
+  roles:
+    developer:
+      allow: [task:read, task:claim, task:complete, artifact:write, message:read, message:send]
+  bindings:
+    - agent: demo-cli
+      role: developer

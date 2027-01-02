@@ -5,6 +5,10 @@
   "packageManager": "npm@11.19.1",
   "type": "module",
   "scripts": {
+    "sandbox:setup": "python3 scripts/sandbox.py setup",
+    "sandbox:agent": "python3 scripts/sandbox.py run",
+    "sandbox:preflight": "python3 scripts/sandbox.py preflight",
+    "demo:agent": "node scripts/demo-agent.mjs",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

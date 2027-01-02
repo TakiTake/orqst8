@@ -1,0 +1,12 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Project
+metadata:
+  name: demo-sandbox
+spec:
+  displayName: Synthetic CLI sandbox
+  members: [demo-cli]
+  classification: public
+  limits:
+    maxConcurrentTasks: 1
+    maxTasksPerDay: 5
+    maxDelegationDepth: 0

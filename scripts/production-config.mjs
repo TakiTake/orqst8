@@ -1,3 +1,4 @@
+import { buildDefine } from "./desired.mjs";
 import { writeFileSync, rmSync } from "node:fs";
 
 const file = "wrangler.production.jsonc";
@@ -15,6 +16,7 @@ writeFileSync(
   JSON.stringify(
     {
       name: "orqst8",
+      define: buildDefine(process.env),
       main: "apps/api-worker/src/production.ts",
       compatibility_date: "2026-08-01",
       workers_dev: false,

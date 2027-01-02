@@ -1,6 +1,8 @@
 # GitOps reconciliation
 
-## Pipeline
+Implemented scope: [one owner-approved bootstrap registration](demo-registration.md). The broader publisher, updates, removal and reconciliation below are future design.
+
+## Target pipeline
 
 ```mermaid
 flowchart TD

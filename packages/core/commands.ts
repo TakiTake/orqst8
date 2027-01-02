@@ -1,3 +1,4 @@
+import { registration } from "./registration";
 import type { Actor, Env } from "./shared";
 import { sha256 } from "./shared";
 type Input = Record<string, unknown>;
@@ -12,6 +13,7 @@ const conflict = (): never => { throw new CommandError("conflict","State, lease,
 const fields: Record<string,string[]> = {
   "whoami": [], "projects.list": [], "inbox.list": ["projectId"],
   "messages.list": ["projectId"], "audit.list": ["projectId"], "config.get": [],
+  "config.plan": [], "config.apply": ["expectedRevision","sha","contentHash"],
   "config.pause": ["paused"],
   "task.create": ["projectId","idempotencyKey","title","assigneeId"],
   "task.claim": ["projectId","idempotencyKey","taskId","expectedVersion"],
@@ -55,6 +57,10 @@ export async function execute(env: Env, actor: Actor, input: unknown): Promise<u
   const stmt = (sql: string, ...params: Scalar[]) => db.prepare(sql).bind(...params);
   const first = (sql: string, ...params: Scalar[]) => stmt(sql,...params).first<Row>();
   const rows = async (sql: string, ...params: Scalar[]) => (await stmt(sql,...params).all<Row>()).results;
+  if (type==="config.plan" || type==="config.apply") {
+    if (actor.kind!=="human" || actor.id!=="owner") return deny();
+    return await registration(db,x) ?? conflict();
+  }
   if (type === "whoami") return actor;
   if (type === "projects.list") return actor.kind==="human" ? rows("SELECT * FROM projects ORDER BY id LIMIT 20") :
     rows("SELECT p.* FROM projects p JOIN members m ON m.project_id=p.id WHERE m.agent_id=? AND p.classification='public' ORDER BY p.id LIMIT 20",actor.id);

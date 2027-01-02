@@ -21,6 +21,11 @@ export async function authenticate(request: Request, env: Env): Promise<Actor | 
   const hash = await sha256(auth.slice(7));
   for (const [id,token] of candidates) if (equal(hash,await sha256(token))) {
     if (id === "owner") return { id, kind: "human" };
+    if (id === "demo-cli") {
+      // Only the disposable harness installs this grant view.
+      const grant = await env.DB.prepare("SELECT 1 FROM active_demo WHERE digest=?").bind(hash).first();
+      if (!grant) return null;
+    }
     const agent = await env.DB.prepare("SELECT id FROM agents WHERE id=? AND enabled=1").bind(id).first();
     return agent ? { id, kind: "agent" } : null;
   }

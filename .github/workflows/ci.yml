@@ -19,6 +19,7 @@ jobs:
       - run: pip install -r tests/requirements.txt
       - run: python tests/validate_manifests.py
       - run: python scripts/build-snapshot.py > /tmp/snapshot.json
+      - run: python scripts/build-snapshot.py --demo > /tmp/demo.json && diff -q demo.snapshot.json /tmp/demo.json
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
@@ -31,8 +32,17 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+      - run: npm run demo:agent
+      - run: node tests/preview-config.mjs
+      - run: npm ci --prefix scripts/sandbox-cf --ignore-scripts --no-audit --no-fund
+      - run: node tests/cf-window.mjs
+      - run: node tests/owner-probe.mjs
       - run: python tests/owner-secret.py
       - name: Bundle isolated Worker with ephemeral CI-only database identifier
-        run: ORQ_D1_ID=$(node -p 'crypto.randomUUID()') npm run check:cloudflare
+        run: |
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            export WORKERS_CI=1 WORKERS_CI_BRANCH=main WORKERS_CI_COMMIT_SHA="$GITHUB_SHA"
+          fi
+          ORQ_D1_ID=$(node -p 'crypto.randomUUID()') npm run check:cloudflare
         env:
           WRANGLER_SEND_METRICS: "false"

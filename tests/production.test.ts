@@ -1,3 +1,4 @@
+import snapshot from "../demo.snapshot.json";
 import { parseSettings } from "../packages/core/oidc";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { Miniflare, Response } from "miniflare";
@@ -34,16 +35,17 @@ function sign(payload: Record<string, unknown>, typ: string, invalid = false) {
     .sign(invalid ? other.privateKey : key.privateKey);
 }
 let mf: Miniflare, db: D1Database, nonce: string, challenge: string;
-const post = (path: string, cookie = "", site = origin) =>
+const post = (path: string, cookie = "", site = origin, type = "whoami") =>
   mf.dispatchFetch(origin + path, {
     method: "POST",
     redirect: "manual",
     headers: { origin: site, cookie, "content-type": "application/json" },
-    body: JSON.stringify({ type: "whoami" }),
+    body: JSON.stringify({ type }),
   });
 beforeAll(async () => {
   const bundle = await build({
     entryPoints: ["apps/api-worker/src/production.ts"],
+    define: { ORQ_DESIRED: JSON.stringify(JSON.stringify({...snapshot,sha:"a".repeat(40)})) },
     bundle: true,
     write: false,
     format: "esm",
@@ -122,7 +124,7 @@ beforeAll(async () => {
     },
   });
   db = await mf.getD1Database("DB");
-  for (const file of ["0001_core", "0002_identity"]) {
+  for (const file of ["0001_core", "0002_identity","0003_demo"]) {
     const sql = await readFile("infra/migrations/" + file + ".sql", "utf8");
     for (const statement of sql
       .replace(/^--.*$/gm, "")
@@ -190,6 +192,9 @@ it("binds a one-time callback, checks origin and revokes the session", async () 
     ok: true,
     value: { id: "owner", kind: "human" },
   });
+  expect((await post("/api/commands", "", origin, "config.plan")).status).toBe(401);
+  expect((await post("/api/commands", cookie, "https://elsewhere.test", "config.plan")).status).toBe(403);
+  expect(await (await post("/api/commands", cookie, origin, "config.plan")).json()).toMatchObject({value:{status:"blocked"}});
   expect((await post("/auth/logout", cookie)).status).toBe(204);
   expect((await post("/api/commands", cookie)).status).toBe(401);
 });

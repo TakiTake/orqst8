@@ -1,5 +1,8 @@
 # orqst8 — AI Agent Control Plane
 
+[手動 Preview で合成タスクを往復する](docs/sandbox-preview.md)
+
+[GitOps 初回登録とローカル Agent 試験](docs/demo-registration.md)
 Cloudflare Native / GitOps / Protocol Agnostic
 
 設計ベースライン v0.1 — 2026-12-29  
