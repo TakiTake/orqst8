@@ -25,7 +25,6 @@ export default {
         url.search ||
         !actions.includes(op) ||
         req.method !== "POST" ||
-        req.headers.has("cookie") ||
         req.headers.has("authorization") ||
         req.headers.has("origin") ||
         req.headers.get("content-type") !== "application/json" ||
@@ -33,6 +32,15 @@ export default {
       )
         return reply(403);
       const { hash, iat, exp } = await service(req, env, ctx);
+      // Accept only an exact upstream echo of the already verified assertion.
+      // Multiple cookies or combined Cookie headers cannot equal this string.
+      const cookie = req.headers.get("Cookie");
+      if (
+        cookie !== null &&
+        cookie !==
+          "CF_Authorization=" + req.headers.get("Cf-Access-Jwt-Assertion")
+      )
+        return reply(403);
       const x = (await body(req)) as Record<string, unknown>;
       const leased = op === "start" || op === "submit" || op === "message";
       const fields =

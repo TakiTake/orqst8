@@ -93,6 +93,7 @@ async function request(
   aud = "",
   bad = false,
   missing = false,
+  extra: (jwt: string) => Record<string, string> = () => ({}),
 ) {
   const now = Math.floor(Date.now() / 1000);
   const jwt = await new SignJWT({
@@ -115,6 +116,7 @@ async function request(
       "test-aud": aud,
       ...(missing ? {} : { "Cf-Access-Jwt-Assertion": jwt }),
       ...(human ? { origin } : {}),
+      ...extra(jwt),
     },
     body: JSON.stringify(human ? { op, ...args } : args),
   });
@@ -149,6 +151,7 @@ async function control(op: string, args = {}) {
 it("requires a verified assertion with or without matching context", async () => {
   for (const claims of [
     { email: "elsewhere" },
+    { aud: owner },
     { sub: "" },
     { common_name: client },
     { aud: [agent] },
@@ -164,6 +167,67 @@ it("requires a verified assertion with or without matching context", async () =>
     403,
   );
 });
+const echo = (jwt: string) => ({ cookie: "CF_Authorization=" + jwt });
+it("checks the service assertion before the invalid inbox preflight and requires exact cookie equality", async () => {
+  const check = (claims = {}, extra = echo, bad = false, missing = false) =>
+    request(
+      false,
+      "inbox",
+      { preflight: true },
+      { aud: agent, ...claims },
+      "",
+      bad,
+      missing,
+      extra,
+    );
+  for (const aud of [agent, [agent]]) {
+    expect((await check({ aud })).status).toBe(400);
+    expect(
+      (await request(false, "inbox", { preflight: true }, { aud })).status,
+    ).toBe(400);
+  }
+  for (const claims of [
+    { aud: [agent, agent] },
+    { aud: [agent, owner] },
+    { aud: owner },
+    { aud: [] },
+    { aud: null },
+    { exp: 1 },
+    { iat: 1 },
+    { sub: "user" },
+    { email },
+    { common_name: "invalid" },
+    { type: "org" },
+  ]) {
+    expect((await check(claims)).status).toBe(403);
+  }
+  for (const extra of [
+    (jwt: string) => ({ cookie: echo(jwt).cookie + "; " + echo(jwt).cookie }),
+    (jwt: string) => ({ cookie: echo(jwt).cookie + "; other=1" }),
+    (jwt: string) => ({ cookie: "other=" + jwt }),
+    (jwt: string) => ({ cookie: echo(jwt).cookie + "x" }),
+    (jwt: string) => ({
+      cookie: echo(jwt).cookie,
+      Origin: "https://example.invalid",
+    }),
+    (jwt: string) => ({
+      cookie: echo(jwt).cookie,
+      Authorization: "Bearer untrusted",
+    }),
+    () => ({ cookie: "CF_Authorization=" }),
+    () => ({
+      cookie: "CF_Authorization=bad",
+      "Cf-Access-Jwt-Assertion": "bad",
+    }),
+  ]) {
+    expect((await check({}, extra)).status).toBe(403);
+  }
+  expect((await check({}, echo, true)).status).toBe(403);
+  expect((await check({}, echo, false, true)).status).toBe(403);
+  expect(
+    await db.prepare("SELECT count(*) n FROM agent_window").first("n"),
+  ).toBe(0);
+}, 30000);
 it("runs one bounded sandbox task over HTTP, fences stale grants and replays", async () => {
   const { plan } = await control("inspect");
   expect(plan.status).toBe("create");
@@ -187,6 +251,7 @@ it("runs one bounded sandbox task over HTTP, fences stale grants and replays", a
   for (const claims of [
     { sub: "user" },
     { common_name: "other.access" },
+    { common_name: "other.access", aud: agent },
     { email },
     { iat: 1 },
     { type: "org" },
@@ -216,6 +281,10 @@ it("runs one bounded sandbox task over HTTP, fences stale grants and replays", a
   const server = createServer(async (req, res) => {
     const parts = [];
     for await (const chunk of req) parts.push(chunk);
+    if (!req.headers["cf-access-client-id"]) {
+      res.writeHead(403, { "Content-Type": "text/html" }).end();
+      return;
+    }
     if (
       req.headers["cf-access-client-id"] !== client ||
       req.headers["cf-access-client-secret"] !== "dummy" ||
@@ -229,10 +298,21 @@ it("runs one bounded sandbox task over HTTP, fences stale grants and replays", a
       false,
       req.url!.slice(1),
       JSON.parse(Buffer.concat(parts).toString()),
+      { aud: agent },
+      "",
+      false,
+      false,
+      echo,
     );
     res
       .writeHead(r.status, { "Content-Type": "application/json" })
-      .end(JSON.stringify({ ok: r.status === 200, value: r.value }));
+      .end(
+        JSON.stringify(
+          r.status === 400
+            ? { ok: false }
+            : { ok: r.status === 200, value: r.value },
+        ),
+      );
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
@@ -244,10 +324,13 @@ from unittest.mock import patch
 app=runpy.run_path("scripts/sandbox.py")
 def read(p):
  return json.dumps(dict(previews=dict(vars=dict(HOST="${host(false)}",TEAM="test",AUD="${agent}",SERVICE_HASH="${subject}"))))
-with patch("pathlib.Path.read_text",read),patch("getpass.getpass",side_effect=["test","${client}","dummy"]),patch("http.client.HTTPSConnection",lambda host,timeout: http.client.HTTPConnection("127.0.0.1",${port},timeout=timeout)):
+with patch("pathlib.Path.read_text",read),patch("getpass.getpass",side_effect=["test","${client}","dummy"]*2),patch("http.client.HTTPSConnection",lambda host,timeout: http.client.HTTPConnection("127.0.0.1",${port},timeout=timeout)):
+ app["run"](True)
  app["run"]()`,
     ]);
     expect(stdout.trim().split("\n")).toEqual([
+      "ANONYMOUS_403_NON_JSON",
+      "SERVICE_400_JSON",
       "inbox OK",
       "claim OK",
       "start OK",

@@ -144,3 +144,40 @@ assert.throws(() =>
     pin,
   ),
 );
+
+import { retry } from "../scripts/retry-preview.mjs";
+const prior = "0a2e840be14474d2cac8aa4f390ad24a5272c082";
+const original = repin(files, bundle, prior);
+const id = randomUUID(),
+  prod = randomUUID();
+const trial = {};
+for (const key of ["owner", "agent", "database"]) {
+  trial[key] = (key === "database" ? files[key] : original[key])
+    .replace("orqst8-sandbox-trial", "orqst8-sandbox-trial-2")
+    .replace(previews.d1_databases[0].database_id, id);
+}
+const result = retry(files, trial, bundle, pin, prod);
+assert.equal(result.owner, trial.owner.replace(prior, pin));
+assert.equal(result.agent, trial.agent);
+assert.throws(() => retry(files, trial, bundle, pin, id));
+assert.throws(() => retry(files, trial, bundle, pin, undefined));
+for (const key of Object.keys(trial)) {
+  assert.throws(() =>
+    retry(
+      files,
+      { ...trial, [key]: trial[key].replace(id, randomUUID()) },
+      bundle,
+      pin,
+      prod,
+    ),
+  );
+}
+assert.throws(() =>
+  retry(
+    files,
+    { ...trial, owner: trial.owner.replace(prior, pin) },
+    bundle,
+    pin,
+    prod,
+  ),
+);

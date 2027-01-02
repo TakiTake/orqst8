@@ -13,6 +13,7 @@ export async function authenticate(
   req: Request,
   env: Env,
   ctx: ExecutionContext,
+  principal: "owner" | "service" = "owner",
 ) {
   if (!env.DB || !env.TEAM || !env.AUD) throw Error();
   const jwt = req.headers.get("Cf-Access-Jwt-Assertion");
@@ -43,8 +44,9 @@ export async function authenticate(
   const now = Math.floor(Date.now() / 1000);
   if (
     p.type !== "app" ||
-    !Array.isArray(p.aud) ||
-    p.aud.length !== 1 ||
+    !(Array.isArray(p.aud)
+      ? p.aud.length === 1 && p.aud[0] === env.AUD
+      : principal === "service" && p.aud === env.AUD) ||
     typeof p.iat !== "number" ||
     typeof p.exp !== "number" ||
     !Number.isSafeInteger(p.iat) ||
@@ -56,7 +58,7 @@ export async function authenticate(
   return { p, iss, iat: p.iat, exp: p.exp };
 }
 export async function service(req: Request, env: Env, ctx: ExecutionContext) {
-  const { p, iss, iat, exp } = await authenticate(req, env, ctx);
+  const { p, iss, iat, exp } = await authenticate(req, env, ctx, "service");
   if (
     p.sub !== "" ||
     p.email !== undefined ||
