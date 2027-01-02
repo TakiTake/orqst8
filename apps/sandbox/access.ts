@@ -20,7 +20,8 @@ export async function authenticate(
     !jwt ||
     jwt.length > 8192 ||
     !/^[a-f0-9]{64}$/.test(env.AUD) ||
-    ctx.access?.aud !== env.AUD ||
+    // Some direct Preview invocations carry only the signed assertion.
+    (ctx.access !== undefined && ctx.access?.aud !== env.AUD) ||
     !/^[a-z0-9-]{1,63}$/.test(env.TEAM) ||
     !env.TEAM
   )

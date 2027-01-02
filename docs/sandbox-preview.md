@@ -120,6 +120,6 @@ npm run sandbox:agent
 
 ## 実環境での確認事項
 
-- 直接呼出しの ctx.access.aud と [公式 JWKS](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) の RS256 署名、issuer、単一 AUD、type=app、発行時刻・期限が必須。Agent は空 sub と common_name の Client ID を照合する。Service Binding の内部ヘッダーは信用しない。実テナントで claims、ctx、Cookie 挙動が合わない場合は停止し、検証を外さない。
+- ctx.access が存在する場合は aud の一致が必要。常に [公式 JWKS](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) の RS256 署名、issuer、単一 AUD、type=app、発行時刻・期限が必須。Agent は空 sub と common_name の Client ID を照合する。Service Binding の内部ヘッダーは信用しない。実テナントで claims、ctx、Cookie 挙動が合わない場合は停止し、検証を外さない。
 - D1 の [batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch) で許可・停止・revision・対象・権限・期限とリクエスト数を確認し、固定の version・lease 条件で更新する。既存の監査・冪等レシートを使用。許可は一回、最長 600 秒、認可済み 24 リクエストまで。失効前に確定した操作は巻き戻さない。
 - リクエスト本文は 999 バイトまで。枠は無効リクエストによる CPU 消費や Access 側の記録を防がない。異常時は即停止。実製品連携、任意タスク、MCP、外部 OAuth、本番機械通信は対象外。

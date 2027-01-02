@@ -1,5 +1,6 @@
 # #15 Owner Preview がログイン後に白い場合
 
+#16 で NO_CONTEXT が出た場合は [署名検証と再ピン](sandbox-jwt.md) に進む。
 既存の Cloud Shell 作業ディレクトリで実施する。対象は **orqst8-sandbox の trial だけ**。#15 の checkout・.sandbox/owner.json・専用 D1 の bootstrap / paused=1 を維持する。setup、migration、INSERT、GitOps 登録、再開、grant 発行を繰り返さない。Agent と本番には触れない。ログ有効化や Cookie のコピーも不要。
 
 ## 1. まず変更せずに確認
@@ -60,12 +61,12 @@ PROBE_UPLOADED と Dashboard の trial 更新を確認。匿名で拒否され�
 | --- | --- |
 | 表示なし、空 403、404 | 親の closed.js、更新先、Access 拒否、経路、エラー画面置換など。空応答だけでは断定できない |
 | HOST / REQUEST / CONFIG / CLOSED | 通常の trial、GET /、設定、生成後の期限 |
-| NO_CONTEXT_OR_JWT / NO_CONTEXT / NO_JWT | 両方なし、ctx.access なし、署名ヘッダーなし。直接呼出しか確認 |
+| NO_CONTEXT_OR_JWT / NO_CONTEXT / NO_JWT | 両方なし、旧 #16 で ctx.access なし、署名ヘッダーなし。直接呼出しか確認 |
 | CONTEXT_AUD / JWT_AUD | Owner アプリの AUD と設定の不一致、または単一 AUD でない |
 | FORMAT / SIGNATURE / KEYS_OR_VERIFY | JWT 形式、RS256 署名、[公式 JWKS](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) 取得・鍵選択など。チーム違いでも鍵検証が先に失敗し得る |
 | ISSUER / AGE / EXPIRED / TIME | 署名確認後の発行元、発行後 600 秒超、期限切れ、その他の時刻条件 |
 | CLAIMS / IDENTITY / EMAIL_PIN | 必須 claim、本人用 app・sub・email、完全一致メールの SHA-256。大小文字を自動補正しない |
-| VERIFIED | この要求の本人認証だけ成功。元の DB binding、アプリや登録の動作は検証していない |
+| VERIFIED または VERIFIED_JWT_NO_CONTEXT | この要求の本人認証だけ成功。元の DB binding、アプリや登録の動作は検証していない |
 
 ## 4. 結果にかかわらず #15 へ復帰
 

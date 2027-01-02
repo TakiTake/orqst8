@@ -71,14 +71,19 @@ it("returns only fixed stages for #15 owner checks, without DB or application ha
         },
       },
     );
-    expect(r.status).toBe(stage === "VERIFIED" ? 200 : 403);
+    expect(r.status).toBe(
+      stage === "VERIFIED" || stage === "VERIFIED_JWT_NO_CONTEXT" ? 200 : 403,
+    );
     expect(r.headers.get("cache-control")).toContain("no-store");
     expect(await r.text()).toBe("OWNER_PROBE " + stage);
   }
   try {
     for (const code of ["VERIFIED", "NO_JWT", "SIGNATURE", "HOST", "REQUEST"])
       await probe(code);
-    await probe("NO_CONTEXT", {}, "");
+    await probe("VERIFIED_JWT_NO_CONTEXT", {}, "");
+    await probe("SIGNATURE", {}, "");
+    await probe("EMAIL_PIN", { email: "different@example.invalid" }, "");
+    await probe("AGE", { iat: 1 }, "");
     await probe("NO_CONTEXT_OR_JWT", {}, "");
     await probe("CONTEXT_AUD", {}, "wrong");
     await probe("ISSUER", { iss: "https://other.invalid" });

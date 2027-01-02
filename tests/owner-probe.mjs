@@ -84,3 +84,63 @@ await assert.rejects(
     },
   ),
 );
+
+import { repin } from "../scripts/repin-sandbox.mjs";
+const pin = "1".repeat(40);
+const { main, previews, ...common } = config;
+const files = {
+  owner: JSON.stringify(config),
+  agent: JSON.stringify({
+    ...config,
+    name: "orqst8-sandbox-agent",
+    main: "../apps/sandbox/agent.ts",
+    previews: {
+      ...previews,
+      define: {},
+      vars: {
+        HOST: "trial-orqst8-sandbox-agent.test.workers.dev",
+        TEAM: "test",
+        AUD: "e".repeat(64),
+      },
+    },
+  }),
+  database: JSON.stringify({
+    ...common,
+    name: "orqst8-sandbox-db",
+    preview_urls: false,
+    d1_databases: [
+      { ...previews.d1_databases[0], migrations_dir: "migrations" },
+    ],
+  }),
+};
+const updated = repin(files, bundle, pin);
+assert.equal(updated.agent, files.agent);
+assert.equal(
+  updated.owner,
+  files.owner.replace("0f0ae1e9291b426d718f59205e2478ffbc4f2b3a", pin),
+);
+assert.equal(updated.probe.previews.d1_databases, undefined);
+for (const k of ["owner", "agent", "database"]) {
+  assert.throws(() =>
+    repin(
+      {
+        ...files,
+        [k]: files[k].replace(
+          previews.d1_databases[0].database_id,
+          randomUUID(),
+        ),
+      },
+      bundle,
+      pin,
+    ),
+  );
+}
+assert.throws(() => repin(files, { schemaVersion: 2 }, pin));
+assert.throws(() => repin(files, bundle, "main"));
+assert.throws(() =>
+  repin(
+    { ...files, agent: files.agent.replace("e".repeat(64), "a".repeat(64)) },
+    bundle,
+    pin,
+  ),
+);

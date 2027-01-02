@@ -35,7 +35,7 @@ beforeEach(async () => {
       const code = await build({
         stdin: {
           contents: `import app from "./apps/sandbox/${name}.ts";
- export default {fetch(req,env){return app.fetch(req,env,{access:{aud:req.headers.get("test-aud")}})}}`,
+ export default {fetch(req,env){const aud=req.headers.get("test-aud");return app.fetch(req,env,aud?{access:{aud}}:{})}}`,
           resolveDir: process.cwd(),
         },
         bundle: true,
@@ -90,8 +90,9 @@ async function request(
   op: string,
   args = {},
   overrides = {},
-  aud = human ? owner : agent,
+  aud = "",
   bad = false,
+  missing = false,
 ) {
   const now = Math.floor(Date.now() / 1000);
   const jwt = await new SignJWT({
@@ -112,7 +113,7 @@ async function request(
     headers: {
       "Content-Type": "application/json",
       "test-aud": aud,
-      "Cf-Access-Jwt-Assertion": jwt,
+      ...(missing ? {} : { "Cf-Access-Jwt-Assertion": jwt }),
       ...(human ? { origin } : {}),
     },
     body: JSON.stringify(human ? { op, ...args } : args),
@@ -122,12 +123,30 @@ async function request(
     value: r.ok ? ((await r.json()) as any).value : null,
   };
 }
+async function checkContext(
+  human: boolean,
+  op: string,
+  expected: string,
+  other: string,
+) {
+  for (const context of ["", expected]) {
+    expect((await request(human, op, {}, {}, context)).status).toBe(200);
+    expect(
+      (await request(human, op, {}, {}, context, false, true)).status,
+    ).toBe(403);
+    expect((await request(human, op, {}, {}, context, true)).status).toBe(403);
+  }
+  expect((await request(human, op, {}, {}, other)).status).toBe(403);
+  expect(
+    (await request(human, op, {}, { iss: "https://other.invalid" })).status,
+  ).toBe(403);
+}
 async function control(op: string, args = {}) {
   const r = await request(true, op, args);
   expect(r.status, op).toBe(200);
   return r.value;
 }
-it("rejects foreign principals, absent context, untrusted signatures and invalid claims", async () => {
+it("requires a verified assertion with or without matching context", async () => {
   for (const claims of [
     { email: "elsewhere" },
     { sub: "" },
@@ -140,7 +159,7 @@ it("rejects foreign principals, absent context, untrusted signatures and invalid
   ]) {
     expect((await request(true, "inspect", {}, claims)).status).toBe(403);
   }
-  expect((await request(true, "inspect", {}, {}, "")).status).toBe(403);
+  await checkContext(true, "inspect", owner, agent);
   expect((await request(true, "inspect", {}, {}, owner, true)).status).toBe(
     403,
   );
@@ -183,6 +202,7 @@ it("runs one bounded sandbox task over HTTP, fences stale grants and replays", a
   expect(
     (await request(false, "claim", { task, project: "other" })).status,
   ).toBe(400);
+  await checkContext(false, "inbox", agent, owner);
   const claims = await Promise.all([
     request(false, "claim", { task }),
     request(false, "claim", { task }),

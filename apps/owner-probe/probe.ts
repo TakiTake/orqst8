@@ -9,7 +9,8 @@ interface Pins {
 }
 function reply(code: string) {
   return new Response("OWNER_PROBE " + code, {
-    status: code === "VERIFIED" ? 200 : 403,
+    status:
+      code === "VERIFIED" || code === "VERIFIED_JWT_NO_CONTEXT" ? 200 : 403,
     headers: {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "private, no-store",
@@ -75,8 +76,9 @@ export default {
       const remaining = Number(env.UNTIL) - Date.now();
       if (!(remaining > 0 && remaining <= 900000)) return reply("CLOSED");
       const jwt = req.headers.get("Cf-Access-Jwt-Assertion");
-      if (!ctx.access) return reply(jwt ? "NO_CONTEXT" : "NO_CONTEXT_OR_JWT");
-      if (ctx.access.aud !== env.AUD) return reply("CONTEXT_AUD");
+      if (ctx.access === undefined && !jwt) return reply("NO_CONTEXT_OR_JWT");
+      if (ctx.access !== undefined && ctx.access?.aud !== env.AUD)
+        return reply("CONTEXT_AUD");
       if (!jwt) return reply("NO_JWT");
       if (jwt.length > 8192) return reply("FORMAT");
       const iss = "https://" + env.TEAM + ".cloudflareaccess.com";
@@ -120,7 +122,10 @@ export default {
       const hex = Array.from(new Uint8Array(hash), (n) =>
         n.toString(16).padStart(2, "0"),
       ).join("");
-      return reply(hex === env.OWNER_HASH ? "VERIFIED" : "EMAIL_PIN");
+      if (hex !== env.OWNER_HASH) return reply("EMAIL_PIN");
+      return reply(
+        ctx.access === undefined ? "VERIFIED_JWT_NO_CONTEXT" : "VERIFIED",
+      );
     } catch (e) {
       return reply(failure(e));
     }
