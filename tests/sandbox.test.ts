@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, expect, it } from "vitest";
+import { describe, beforeEach, afterEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
@@ -12,6 +12,7 @@ import snapshot from "../demo.snapshot.json";
 const sha = "c".repeat(40),
   owner = "a".repeat(64),
   agent = "b".repeat(64);
+const echo = (jwt: string) => ({ cookie: "CF_Authorization=" + jwt });
 const issuer = "https://test.cloudflareaccess.com";
 const email = "owner@example.invalid",
   client = "synthetic.access";
@@ -143,183 +144,200 @@ async function checkContext(
     (await request(human, op, {}, { iss: "https://other.invalid" })).status,
   ).toBe(403);
 }
-async function control(op: string, args = {}) {
+async function migrate() {
+  const sql = readFileSync("infra/sandbox/0005_reissue.sql", "utf8")
+    .replace(/^--.*$/gm, "")
+    .trim();
+  for (const q of sql.split(/(?<=;)\n(?=CREATE|INSERT|DROP)/))
+    await db.prepare(q).run();
+}
+async function control(
+  op: string,
+  args: Record<string, unknown> = {},
+): Promise<any> {
+  if (op === "issue" || op === "resume")
+    args = { epoch: (await control("inspect")).epoch, ...args };
   const r = await request(true, op, args);
   expect(r.status, op).toBe(200);
+  if (op === "issue") await new Promise((resolve) => setTimeout(resolve, 1050));
   return r.value;
 }
-it("requires a verified assertion with or without matching context", async () => {
-  for (const claims of [
-    { email: "elsewhere" },
-    { aud: owner },
-    { sub: "" },
-    { common_name: client },
-    { aud: [agent] },
-    { aud: [owner, agent] },
-    { iss: "https://elsewhere.invalid" },
-    { exp: 1 },
-    { type: "org" },
-  ]) {
-    expect((await request(true, "inspect", {}, claims)).status).toBe(403);
-  }
-  await checkContext(true, "inspect", owner, agent);
-  expect((await request(true, "inspect", {}, {}, owner, true)).status).toBe(
-    403,
-  );
-});
-const echo = (jwt: string) => ({ cookie: "CF_Authorization=" + jwt });
-it("checks the service assertion before the invalid inbox preflight and requires exact cookie equality", async () => {
-  const check = (claims = {}, extra = echo, bad = false, missing = false) =>
-    request(
-      false,
-      "inbox",
-      { preflight: true },
-      { aud: agent, ...claims },
-      "",
-      bad,
-      missing,
-      extra,
-    );
-  for (const aud of [agent, [agent]]) {
-    expect((await check({ aud })).status).toBe(400);
-    expect(
-      (await request(false, "inbox", { preflight: true }, { aud })).status,
-    ).toBe(400);
-  }
-  for (const claims of [
-    { aud: [agent, agent] },
-    { aud: [agent, owner] },
-    { aud: owner },
-    { aud: [] },
-    { aud: null },
-    { exp: 1 },
-    { iat: 1 },
-    { sub: "user" },
-    { email },
-    { common_name: "invalid" },
-    { type: "org" },
-  ]) {
-    expect((await check(claims)).status).toBe(403);
-  }
-  for (const extra of [
-    (jwt: string) => ({ cookie: echo(jwt).cookie + "; " + echo(jwt).cookie }),
-    (jwt: string) => ({ cookie: echo(jwt).cookie + "; other=1" }),
-    (jwt: string) => ({ cookie: "other=" + jwt }),
-    (jwt: string) => ({ cookie: echo(jwt).cookie + "x" }),
-    (jwt: string) => ({
-      cookie: echo(jwt).cookie,
-      Origin: "https://example.invalid",
-    }),
-    (jwt: string) => ({
-      cookie: echo(jwt).cookie,
-      Authorization: "Bearer untrusted",
-    }),
-    () => ({ cookie: "CF_Authorization=" }),
-    () => ({
-      cookie: "CF_Authorization=bad",
-      "Cf-Access-Jwt-Assertion": "bad",
-    }),
-  ]) {
-    expect((await check({}, extra)).status).toBe(403);
-  }
-  expect((await check({}, echo, true)).status).toBe(403);
-  expect((await check({}, echo, false, true)).status).toBe(403);
-  expect(
-    await db.prepare("SELECT count(*) n FROM agent_window").first("n"),
-  ).toBe(0);
-}, 30000);
-it("runs one bounded sandbox task over HTTP, fences stale grants and replays", async () => {
-  const { plan } = await control("inspect");
-  expect(plan.status).toBe("create");
-  expect(
-    (
-      await request(true, "apply", {
-        sha: "0".repeat(40),
-        contentHash: plan.contentHash,
-      })
-    ).status,
-  ).toBe(403);
-  await control("apply", { sha, contentHash: plan.contentHash });
-  await control("resume");
-  const task = (await control("create")).id;
-  expect((await request(false, "claim", { task })).status).toBe(403);
-  expect((await request(true, "issue", { task })).status).toBe(403);
-  await control("pause");
-  await control("issue", { task });
-  expect((await request(false, "inbox")).status).toBe(403);
-  await control("resume");
-  for (const claims of [
-    { sub: "user" },
-    { common_name: "other.access" },
-    { common_name: "other.access", aud: agent },
-    { email },
-    { iat: 1 },
-    { type: "org" },
-    { aud: [owner] },
-    { exp: 1 },
-  ]) {
-    expect((await request(false, "inbox", {}, claims)).status).toBe(403);
-  }
-  expect((await request(false, "claim", { task: randomUUID() })).status).toBe(
-    403,
-  );
-  expect((await request(false, "resume")).status).toBe(403);
-  expect(
-    (await request(false, "claim", { task, project: "other" })).status,
-  ).toBe(400);
-  await checkContext(false, "inbox", agent, owner);
-  const claims = await Promise.all([
-    request(false, "claim", { task }),
-    request(false, "claim", { task }),
-  ]);
-  expect(claims[0].status).toBe(200);
-  expect(claims[0].value.lease).toBeTruthy();
-  expect(claims[1]).toEqual(claims[0]);
-  expect(
-    (await request(false, "start", { task, lease: randomUUID() })).status,
-  ).toBe(409);
-  const server = createServer(async (req, res) => {
-    const parts = [];
-    for await (const chunk of req) parts.push(chunk);
-    if (!req.headers["cf-access-client-id"]) {
-      res.writeHead(403, { "Content-Type": "text/html" }).end();
-      return;
+describe("fresh grants", () => {
+  beforeEach(migrate);
+  it("requires a verified assertion with or without matching context", async () => {
+    for (const claims of [
+      { email: "elsewhere" },
+      { aud: owner },
+      { sub: "" },
+      { common_name: client },
+      { aud: [agent] },
+      { aud: [owner, agent] },
+      { iss: "https://elsewhere.invalid" },
+      { exp: 1 },
+      { type: "org" },
+    ]) {
+      expect((await request(true, "inspect", {}, claims)).status).toBe(403);
     }
-    if (
-      req.headers["cf-access-client-id"] !== client ||
-      req.headers["cf-access-client-secret"] !== "dummy" ||
-      req.headers.authorization ||
-      req.headers.cookie
-    ) {
-      res.writeHead(403).end();
-      return;
-    }
-    const r = await request(
-      false,
-      req.url!.slice(1),
-      JSON.parse(Buffer.concat(parts).toString()),
-      { aud: agent },
-      "",
-      false,
-      false,
-      echo,
+    await checkContext(true, "inspect", owner, agent);
+    expect((await request(true, "inspect", {}, {}, owner, true)).status).toBe(
+      403,
     );
-    res
-      .writeHead(r.status, { "Content-Type": "application/json" })
-      .end(
-        JSON.stringify(
-          r.status === 400
-            ? { ok: false }
-            : { ok: r.status === 200, value: r.value },
-        ),
-      );
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    const port = (server.address() as { port: number }).port;
-    const { stdout } = await promisify(execFile)("python3", [
-      "-c",
-      `import runpy,json,http.client
+
+  it("checks the service assertion before the invalid inbox preflight and requires exact cookie equality", async () => {
+    const check = (claims = {}, extra = echo, bad = false, missing = false) =>
+      request(
+        false,
+        "inbox",
+        { preflight: true },
+        { aud: agent, ...claims },
+        "",
+        bad,
+        missing,
+        extra,
+      );
+    for (const aud of [agent, [agent]]) {
+      expect((await check({ aud })).status).toBe(400);
+      expect(
+        (await request(false, "inbox", { preflight: true }, { aud })).status,
+      ).toBe(400);
+    }
+    for (const claims of [
+      { aud: [agent, agent] },
+      { aud: [agent, owner] },
+      { aud: owner },
+      { aud: [] },
+      { aud: null },
+      { exp: 1 },
+      { iat: 1 },
+      { sub: "user" },
+      { email },
+      { common_name: "invalid" },
+      { type: "org" },
+    ]) {
+      expect((await check(claims)).status).toBe(403);
+    }
+    for (const extra of [
+      (jwt: string) => ({ cookie: echo(jwt).cookie + "; " + echo(jwt).cookie }),
+      (jwt: string) => ({ cookie: echo(jwt).cookie + "; other=1" }),
+      (jwt: string) => ({ cookie: "other=" + jwt }),
+      (jwt: string) => ({ cookie: echo(jwt).cookie + "x" }),
+      (jwt: string) => ({
+        cookie: echo(jwt).cookie,
+        Origin: "https://example.invalid",
+      }),
+      (jwt: string) => ({
+        cookie: echo(jwt).cookie,
+        Authorization: "Bearer untrusted",
+      }),
+      () => ({ cookie: "CF_Authorization=" }),
+      () => ({
+        cookie: "CF_Authorization=bad",
+        "Cf-Access-Jwt-Assertion": "bad",
+      }),
+    ]) {
+      expect((await check({}, extra)).status).toBe(403);
+    }
+    expect((await check({}, echo, true)).status).toBe(403);
+    expect((await check({}, echo, false, true)).status).toBe(403);
+    expect(
+      await db.prepare("SELECT count(*) n FROM agent_window").first("n"),
+    ).toBe(0);
+  }, 30000);
+  it("runs one bounded sandbox task over HTTP, fences stale grants and replays", async () => {
+    const { plan } = await control("inspect");
+    expect(plan.status).toBe("create");
+    expect(
+      (
+        await request(true, "apply", {
+          sha: "0".repeat(40),
+          contentHash: plan.contentHash,
+        })
+      ).status,
+    ).toBe(403);
+    await control("apply", { sha, contentHash: plan.contentHash });
+    await control("resume");
+    const task = (await control("create")).id;
+    expect((await request(false, "claim", { task })).status).toBe(403);
+    expect((await request(true, "issue", { task })).status).toBe(403);
+    await control("pause");
+    await control("issue", { task });
+    expect((await request(false, "inbox")).status).toBe(403);
+    await control("resume");
+    for (const claims of [
+      { sub: "user" },
+      { common_name: "other.access" },
+      { common_name: "other.access", aud: agent },
+      { email },
+      { iat: 1 },
+      { type: "org" },
+      { aud: [owner] },
+      { exp: 1 },
+    ]) {
+      expect((await request(false, "inbox", {}, claims)).status).toBe(403);
+    }
+    expect((await request(false, "claim", { task: randomUUID() })).status).toBe(
+      403,
+    );
+    expect((await request(false, "resume")).status).toBe(403);
+    expect(
+      (await request(false, "claim", { task, project: "other" })).status,
+    ).toBe(400);
+    await checkContext(false, "inbox", agent, owner);
+    const claims = await Promise.all([
+      request(false, "claim", { task }),
+      request(false, "claim", { task }),
+    ]);
+    expect(claims[0].status).toBe(200);
+    expect(claims[0].value.lease).toBeTruthy();
+    expect(claims[1]).toEqual(claims[0]);
+    expect(
+      (await request(false, "start", { task, lease: randomUUID() })).status,
+    ).toBe(409);
+    const server = createServer(async (req, res) => {
+      const parts = [];
+      for await (const chunk of req) parts.push(chunk);
+      if (!req.headers["cf-access-client-id"]) {
+        res.writeHead(403, { "Content-Type": "text/html" }).end();
+        return;
+      }
+      if (
+        req.headers["cf-access-client-id"] !== client ||
+        req.headers["cf-access-client-secret"] !== "dummy" ||
+        req.headers.authorization ||
+        req.headers.cookie
+      ) {
+        res.writeHead(403).end();
+        return;
+      }
+      const r = await request(
+        false,
+        req.url!.slice(1),
+        JSON.parse(Buffer.concat(parts).toString()),
+        { aud: agent },
+        "",
+        false,
+        false,
+        echo,
+      );
+      res
+        .writeHead(r.status, { "Content-Type": "application/json" })
+        .end(
+          JSON.stringify(
+            r.status === 400
+              ? { ok: false }
+              : { ok: r.status === 200, value: r.value },
+          ),
+        );
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    try {
+      const port = (server.address() as { port: number }).port;
+      const { stdout } = await promisify(execFile)("python3", [
+        "-c",
+        `import runpy,json,http.client
 from unittest.mock import patch
 app=runpy.run_path("scripts/sandbox.py")
 def read(p):
@@ -327,45 +345,48 @@ def read(p):
 with patch("pathlib.Path.read_text",read),patch("getpass.getpass",side_effect=["test","${client}","dummy"]*2),patch("http.client.HTTPSConnection",lambda host,timeout: http.client.HTTPConnection("127.0.0.1",${port},timeout=timeout)):
  app["run"](True)
  app["run"]()`,
-    ]);
-    expect(stdout.trim().split("\n")).toEqual([
-      "ANONYMOUS_403_NON_JSON",
-      "SERVICE_400_JSON",
-      "inbox OK",
-      "claim OK",
-      "start OK",
-      "message OK",
-      "submit OK",
-    ]);
-  } finally {
-    server.close();
-  }
-  const result = await control("inspect");
-  expect(result.tasks[0]).toMatchObject({
-    status: "review",
-    version: 4,
-    result: "ORQ-DEMO-1 OK",
-  });
-  expect(result.messages).toHaveLength(1);
-  const submit = { task, lease: claims[0].value.lease };
-  expect((await request(false, "submit", submit)).status).toBe(200);
-  expect(
-    (await request(false, "submit", { task, lease: randomUUID() })).status,
-  ).toBe(409);
-  await control("approve", { task });
-  expect((await control("inspect")).tasks[0].status).toBe("succeeded");
-  await control("pause");
-  expect((await request(true, "resume")).status).toBe(403);
-  await expect(
-    db.prepare("UPDATE runtime_config SET paused=0").run(),
-  ).rejects.toThrow();
-  expect((await request(false, "submit", submit)).status).toBe(403);
-  await expect(
-    db.prepare("UPDATE agent_window SET revoked=0").run(),
-  ).rejects.toThrow();
-  await expect(db.prepare("DELETE FROM agent_window").run()).rejects.toThrow();
-  await control("pause");
-}, 30000);
+      ]);
+      expect(stdout.trim().split("\n")).toEqual([
+        "ANONYMOUS_403_NON_JSON",
+        "SERVICE_400_JSON",
+        "inbox OK",
+        "claim OK",
+        "start OK",
+        "message OK",
+        "submit OK",
+      ]);
+    } finally {
+      server.close();
+    }
+    const result = await control("inspect");
+    expect(result.tasks[0]).toMatchObject({
+      status: "review",
+      version: 4,
+      result: "ORQ-DEMO-1 OK",
+    });
+    expect(result.messages).toHaveLength(1);
+    const submit = { task, lease: claims[0].value.lease };
+    expect((await request(false, "submit", submit)).status).toBe(200);
+    expect(
+      (await request(false, "submit", { task, lease: randomUUID() })).status,
+    ).toBe(409);
+    await control("approve", { task });
+    expect((await control("inspect")).tasks[0].status).toBe("succeeded");
+    await control("pause");
+    expect((await request(true, "resume")).status).toBe(403);
+    await expect(
+      db.prepare("UPDATE runtime_config SET paused=0").run(),
+    ).rejects.toThrow();
+    expect((await request(false, "submit", submit)).status).toBe(403);
+    await expect(
+      db.prepare("UPDATE trial_grants SET revoked=0").run(),
+    ).rejects.toThrow();
+    await expect(
+      db.prepare("DELETE FROM trial_grants").run(),
+    ).rejects.toThrow();
+    await control("pause");
+  }, 30000);
+});
 async function setup() {
   const { plan } = await control("inspect");
   await control("apply", { sha, contentHash: plan.contentHash });
@@ -374,48 +395,201 @@ async function setup() {
   await control("pause");
   return task;
 }
-it("rejects an expired window even with a fresh valid JWT", async () => {
-  const task = await setup();
-  await db
-    .prepare(
-      "INSERT INTO agent_window VALUES(1,?,?,'demo-sandbox','demo-cli',?,unixepoch(),unixepoch()+2,0,0)",
-    )
-    .bind(subject, sha, task)
-    .run();
-  await db.prepare("UPDATE runtime_config SET paused=0").run();
-  await new Promise((resolve) => setTimeout(resolve, 2100));
-  expect((await request(false, "claim", { task })).status).toBe(403);
-  expect((await control("inspect")).tasks[0].version).toBe(1);
+describe("time and races", () => {
+  beforeEach(migrate);
+  it("rejects an expired window even with a fresh valid JWT", async () => {
+    const task = await setup();
+    await db
+      .prepare(
+        "INSERT INTO trial_grants VALUES((SELECT epoch+2 FROM trial_control),?,?,'demo-sandbox','demo-cli',?,unixepoch(),unixepoch()+2,0,0)",
+      )
+      .bind(subject, sha, task)
+      .run();
+    await db.prepare("UPDATE runtime_config SET paused=0").run();
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    expect((await request(false, "claim", { task })).status).toBe(403);
+    expect((await control("inspect")).tasks[0].version).toBe(1);
+  });
+  it("serializes revoke against a mutation and denies every later replay", async () => {
+    const task = await setup();
+    await control("issue", { task });
+    await control("resume");
+    const {
+      value: { lease },
+    } = await request(false, "claim", { task });
+    const [start] = await Promise.all([
+      request(false, "start", { task, lease }),
+      db.prepare("UPDATE trial_grants SET revoked=1").run(),
+    ]);
+    expect([200, 403]).toContain(start.status);
+    expect((await request(false, "start", { task, lease })).status).toBe(403);
+    expect((await request(false, "submit", { task, lease })).status).toBe(403);
+    expect((await control("inspect")).tasks[0].version).toBe(
+      start.status === 200 ? 3 : 2,
+    );
+  });
+  it("enforces lease time and the window request ceiling", async () => {
+    const task = await setup();
+    await control("issue", { task });
+    await control("resume");
+    const {
+      value: { lease },
+    } = await request(false, "claim", { task });
+    await db
+      .prepare("UPDATE tasks SET lease_until=0,idem_key='simulate-expiry'")
+      .run();
+    expect((await request(false, "start", { task, lease })).status).toBe(409);
+    for (let i = 0; i < 22; i++)
+      expect((await request(false, "inbox")).status).toBe(200);
+    expect((await request(false, "inbox")).status).toBe(403);
+  });
+  it("serializes issue and stop, retains history and permanently blocks used grants", async () => {
+    const task = await setup();
+    const { epoch } = await control("inspect");
+    const issue = () => request(true, "issue", { task, epoch });
+    const results = await Promise.all([issue(), issue()]);
+    expect(results.map((x) => x.status).sort()).toEqual([200, 403]);
+    await control("pause");
+    expect((await issue()).status).toBe(403);
+    const next = (await control("inspect")).epoch;
+    await Promise.all([
+      request(true, "issue", { task, epoch: next }),
+      control("pause"),
+    ]);
+    expect((await control("inspect")).eligible).toBe(1);
+    await control("issue", { task });
+    await control("resume");
+    expect(
+      (
+        await request(
+          false,
+          "inbox",
+          {},
+          { iat: Math.floor(Date.now() / 1000) - 3 },
+        )
+      ).status,
+    ).toBe(403);
+    expect((await request(false, "inbox")).status).toBe(200);
+    await control("pause");
+    const state = await control("inspect");
+    expect(state.eligible).toBe(0);
+    expect(
+      (await request(true, "issue", { task, epoch: state.epoch })).status,
+    ).toBe(403);
+    await expect(
+      db.prepare("UPDATE trial_grants SET expires=expires+1").run(),
+    ).rejects.toThrow();
+    await expect(
+      db.prepare("UPDATE trial_grants SET requests=0").run(),
+    ).rejects.toThrow();
+  }, 30000);
 });
-it("serializes revoke against a mutation and denies every later replay", async () => {
-  const task = await setup();
-  await control("issue", { task });
-  await control("resume");
-  const {
-    value: { lease },
-  } = await request(false, "claim", { task });
-  const [start] = await Promise.all([
-    request(false, "start", { task, lease }),
-    db.prepare("UPDATE agent_window SET revoked=1").run(),
-  ]);
-  expect([200, 403]).toContain(start.status);
-  expect((await request(false, "start", { task, lease })).status).toBe(403);
-  expect((await request(false, "submit", { task, lease })).status).toBe(403);
-  expect((await control("inspect")).tasks[0].version).toBe(
-    start.status === 200 ? 3 : 2,
-  );
-});
-it("enforces lease time and the window request ceiling", async () => {
-  const task = await setup();
-  await control("issue", { task });
-  await control("resume");
-  const {
-    value: { lease },
-  } = await request(false, "claim", { task });
-  await db
-    .prepare("UPDATE tasks SET lease_until=0,idem_key='simulate-expiry'")
-    .run();
-  expect((await request(false, "start", { task, lease })).status).toBe(409);
-  await db.prepare("UPDATE agent_window SET requests=24").run();
-  expect((await request(false, "inbox")).status).toBe(403);
-});
+it.each([true, false])(
+  "upgrades a closed #18 grant without touching original evidence (revoked=%s)",
+  async (revoked) => {
+    const task = randomUUID();
+    const run = async (q: string, ...args: string[]) =>
+      db
+        .prepare(q)
+        .bind(...args)
+        .run();
+    await run("UPDATE runtime_config SET revision=?", sha);
+    await run(
+      "INSERT INTO demo_registration VALUES(1,?,?,unixepoch())",
+      sha,
+      snapshot.contentHash,
+    );
+    const project = snapshot.documents[2].spec;
+    await run(
+      "INSERT INTO projects VALUES('demo-sandbox',?,'public',1,5)",
+      project.displayName!,
+    );
+    await run("INSERT INTO agents VALUES('demo-cli',1,1)");
+    await run(
+      "INSERT INTO members VALUES('demo-sandbox','demo-cli',?)",
+      JSON.stringify(snapshot.documents[0].spec.roles!.developer.allow),
+    );
+    await run(
+      "INSERT INTO tasks(id,project_id,assignee_id,creator_id,title,status,created_at,updated_at,actor_id,action,idem_key,request_digest) VALUES(?,'demo-sandbox','demo-cli','owner','ORQ-DEMO-1','queued',1,1,'owner','task.create','one-demo','synthetic')",
+      task,
+    );
+    await run(
+      "INSERT INTO agent_window VALUES(1,?,?,'demo-sandbox','demo-cli',?,unixepoch(),unixepoch()+1,0,0)",
+      subject,
+      sha,
+      task,
+    );
+    if (revoked) await run("UPDATE agent_window SET revoked=1");
+    else await new Promise((resolve) => setTimeout(resolve, 1100));
+    const legacy = () => db.prepare("SELECT * FROM agent_window").first();
+    const old = await legacy();
+    await migrate();
+    expect((await control("inspect")).eligible).toBe(1);
+    await expect(
+      run("UPDATE agent_window SET requests=requests+1"),
+    ).rejects.toThrow();
+    await expect(run("SELECT * FROM active_window")).rejects.toThrow();
+    await expect(
+      run(
+        "INSERT INTO trial_grants VALUES(2,?,?,'demo-sandbox','demo-cli',?,unixepoch(),unixepoch()+600,0,0)",
+        hash("other"),
+        sha,
+        task,
+      ),
+    ).rejects.toThrow();
+    await control("issue", { task });
+    await control("resume");
+    expect(
+      (
+        await request(
+          false,
+          "inbox",
+          {},
+          { aud: agent },
+          "",
+          false,
+          false,
+          echo,
+        )
+      ).status,
+    ).toBe(200);
+    const lease = (
+      await request(
+        false,
+        "claim",
+        { task },
+        { aud: agent },
+        "",
+        false,
+        false,
+        echo,
+      )
+    ).value.lease;
+    for (const op of ["start", "message", "submit"])
+      expect(
+        (
+          await request(
+            false,
+            op,
+            { task, lease },
+            { aud: agent },
+            "",
+            false,
+            false,
+            echo,
+          )
+        ).status,
+      ).toBe(200);
+    await control("approve", { task });
+    expect((await control("inspect")).tasks[0].status).toBe("succeeded");
+    await control("pause");
+    expect(await legacy()).toEqual(old);
+    expect(
+      await db
+        .prepare("SELECT count(*) n FROM audit WHERE action='window.issue'")
+        .first("n"),
+    ).toBe(2);
+    expect((await control("inspect")).eligible).toBe(0);
+  },
+  30000,
+);

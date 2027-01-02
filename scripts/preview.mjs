@@ -60,8 +60,9 @@ for (const file of [
   "0002_identity",
   "0003_demo",
   "0004_agent_window",
+  "0005_reissue",
 ]) {
-  const dir = file.startsWith("0004") ? "sandbox" : "migrations";
+  const dir = /^000[45]/.test(file) ? "sandbox" : "migrations";
   copyFileSync(
     "infra/" + dir + "/" + file + ".sql",
     ".sandbox/migrations/" + file + ".sql",

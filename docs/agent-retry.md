@@ -1,5 +1,6 @@
 # #17 から Agent trial を再試験する
 
+#18 登録後の未使用許可の再発行は [cf 専用手順](sandbox-reissue.md) を参照。
 iPad の Cloud Shell 用。各ブロックを丸ごと貼る。確認できない箇所があれば停止する。#17 のディレクトリ、停止・失効済み旧 DB、親 Worker、本番、Access、Preview Builds は変更しない。新しい専用 DB **orqst8-sandbox-trial-2** は migration 済み、bootstrap / paused=1、登録前・許可前が前提。setup、migration、INSERT は繰り返さない。
 
 ## 1. Cloudflare に接続せず、設定を別ディレクトリにコピー

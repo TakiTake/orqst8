@@ -34,6 +34,8 @@ jobs:
       - run: npm test
       - run: npm run demo:agent
       - run: node tests/preview-config.mjs
+      - run: npm ci --prefix scripts/sandbox-cf --ignore-scripts --no-audit --no-fund
+      - run: node tests/cf-window.mjs
       - run: node tests/owner-probe.mjs
       - run: python tests/owner-secret.py
       - name: Bundle isolated Worker with ephemeral CI-only database identifier

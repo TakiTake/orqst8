@@ -62,9 +62,9 @@ export default {
       const task = op === "inbox" ? "" : String(x.task);
       const gate = db
         .prepare(
-          `UPDATE agent_window SET requests=CASE WHEN EXISTS(
- SELECT 1 FROM active_window WHERE subject_hash=? AND issued<=? AND unixepoch()<? AND (?='' OR task=?)
- ) THEN requests+1 ELSE -1 END RETURNING requests`,
+          `UPDATE trial_grants SET requests=CASE WHEN EXISTS(
+ SELECT 1 FROM trial_active WHERE subject_hash=? AND issued<? AND unixepoch()<? AND (?='' OR task=?)
+ ) THEN requests+1 ELSE -1 END WHERE id=(SELECT max(id) FROM trial_grants) RETURNING requests`,
         )
         .bind(hash, iat, exp, task, task);
       const key = "window-" + op + "-" + task;
@@ -73,13 +73,13 @@ export default {
       if (op === "inbox") {
         batch.push(
           db.prepare(
-            `SELECT t.id,t.version,t.status FROM tasks t JOIN active_window w ON w.task=t.id`,
+            `SELECT t.id,t.version,t.status FROM tasks t JOIN trial_active w ON w.task=t.id`,
           ),
         );
       } else {
         const action = op === "message" ? "message.send" : "task." + op;
         const prior =
-          "EXISTS(SELECT 1 FROM active_window WHERE task=? AND unixepoch()<?) AND NOT EXISTS(SELECT 1 FROM receipts WHERE actor_id='demo-cli' AND action=? AND idem_key=?)";
+          "EXISTS(SELECT 1 FROM trial_active WHERE task=? AND unixepoch()<?) AND NOT EXISTS(SELECT 1 FROM receipts WHERE actor_id='demo-cli' AND action=? AND idem_key=?)";
         const now = "unixepoch()*1000";
         if (op === "message") {
           batch.push(
@@ -103,7 +103,7 @@ export default {
         } else {
           const claim = op === "claim";
           const set = claim
-            ? `status='leased',attempt=1,lease_started=${now},lease_until=MIN(${now}+600000,(SELECT expires*1000 FROM agent_window)),lease_id=?`
+            ? `status='leased',attempt=1,lease_started=${now},lease_until=MIN(${now}+600000,(SELECT expires*1000 FROM trial_active)),lease_id=?`
             : op === "start"
               ? "status='running'"
               : "status='review',result='ORQ-DEMO-1 OK',lease_id=NULL,lease_until=NULL,lease_started=NULL";
