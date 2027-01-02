@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Registration } from "./Registration";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -48,6 +49,7 @@ setActor("");setToken("");setProjects([]);setTasks([]);setMessages([]);setLeases
       <><section className="toolbar"><div><small>PRINCIPAL</small><strong>{actor}</strong></div><label>Project<select disabled={busy} value={project} onChange={e=>{const id=e.target.value;void run(async()=>{await refresh(id);setProject(id);});}}>{projects.map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}</select></label>
       {config&&<div><small>APPLIED CONFIG</small><strong>{config.revision}</strong><button disabled={busy} onClick={()=>void run(async()=>setConfig(await call({type:"config.pause",paused:!config.paused})))}>{config.paused?"再開":"一時停止"}</button></div>}
       <button disabled={busy} onClick={()=>void run(()=>refresh(project))}>更新</button><button disabled={busy} onClick={()=>void run(logout)}>ログアウト</button></section>
+      {production&&actor==="owner"&&<Registration busy={busy} call={call} run={run} login={login}/>}
       {actor==="owner"&&<section><h2>タスク作成</h2><form onSubmit={e=>{e.preventDefault();void run(async()=>{await write({type:"task.create",title,assigneeId:assignee});setTitle("");});}}><label>タイトル<input value={title} onChange={e=>setTitle(e.target.value)} required/></label><label>担当Agent<input value={assignee} onChange={e=>setAssignee(e.target.value)} required/></label><button disabled={busy||!project}>作成</button></form></section>}
       <section><h2>タスク <small>{tasks.length}件</small></h2>{!tasks.length?<p>タスクはありません。</p>:tasks.map(t=><article key={t.id}><div><strong>{t.title}</strong><p>{t.assignee_id} · v{t.version} · attempt {t.attempt}</p></div><span className="badge">{t.status}</span>{t.result&&<pre>{t.result}</pre>}
         <div className="buttons">{actor===t.assignee_id&&["queued","leased","running"].includes(t.status)&&<button disabled={busy} onClick={()=>taskCommand(t,"task.claim")}>Claim / Reclaim</button>}

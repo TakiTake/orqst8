@@ -1,0 +1,21 @@
+apiVersion: agents.example.io/v1alpha1
+kind: Agent
+metadata:
+  name: demo-cli
+spec:
+  provider: custom
+  displayName: Synthetic CLI (local only)
+  enabled: true
+  communication:
+    adapter: rest
+    mode: pull
+  identity:
+    principal: agent:demo-cli
+    authentication:
+      type: api-token
+      credentialRef: ephemeral-local-only
+  capabilities: [testing]
+  limits:
+    maxConcurrentTasks: 1
+    maxDelegationDepth: 0
+  integrationStatus: verified

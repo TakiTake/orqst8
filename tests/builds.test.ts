@@ -91,3 +91,14 @@ it("generates isolated production bindings and refuses stale or missing input", 
   expect(existsSync(file)).toBe(false);
   expect(generate("").status).toBe(1);
 });
+
+it("binds the desired snapshot to the main checkout and rejects stale build metadata", () => {
+  const sha = spawnSync("git", ["rev-parse", "HEAD"], {encoding:"utf8"}).stdout.trim();
+  const probe = (branch: string, commit: string) => spawnSync(process.execPath, [
+    "--input-type=module", "-e",
+    'import {buildDefine} from "./scripts/desired.mjs"; const {ORQ_DESIRED}=buildDefine(process.env); if(JSON.parse(JSON.parse(ORQ_DESIRED)).sha!==process.env.WORKERS_CI_COMMIT_SHA) process.exit(1)',
+  ], {env:{PATH:process.env.PATH, WORKERS_CI:"1", WORKERS_CI_BRANCH:branch, WORKERS_CI_COMMIT_SHA:commit}});
+  expect(probe("main",sha).status).toBe(0);
+  expect(probe("other",sha).status).toBe(1);
+  expect(probe("main","0".repeat(40)).status).toBe(1);
+});

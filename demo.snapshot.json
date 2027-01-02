@@ -1,0 +1,96 @@
+{
+  "contentHash": "27bd8429ea44e6e6de89483265abc93ee7eadf58fd425c116fe2acc77f820eac",
+  "documents": [
+    {
+      "apiVersion": "agents.example.io/v1alpha1",
+      "kind": "AccessPolicy",
+      "metadata": {
+        "name": "demo-sandbox"
+      },
+      "spec": {
+        "bindings": [
+          {
+            "agent": "demo-cli",
+            "role": "developer"
+          }
+        ],
+        "projectRef": "demo-sandbox",
+        "roles": {
+          "developer": {
+            "allow": [
+              "task:read",
+              "task:claim",
+              "task:complete",
+              "artifact:write",
+              "message:read",
+              "message:send"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "apiVersion": "agents.example.io/v1alpha1",
+      "kind": "Agent",
+      "metadata": {
+        "name": "demo-cli"
+      },
+      "spec": {
+        "capabilities": [
+          "testing"
+        ],
+        "communication": {
+          "adapter": "rest",
+          "mode": "pull"
+        },
+        "displayName": "Synthetic CLI (local only)",
+        "enabled": true,
+        "identity": {
+          "authentication": {
+            "credentialRef": "ephemeral-local-only",
+            "type": "api-token"
+          },
+          "principal": "agent:demo-cli"
+        },
+        "integrationStatus": "verified",
+        "limits": {
+          "maxConcurrentTasks": 1,
+          "maxDelegationDepth": 0
+        },
+        "provider": "custom"
+      }
+    },
+    {
+      "apiVersion": "agents.example.io/v1alpha1",
+      "kind": "Project",
+      "metadata": {
+        "name": "demo-sandbox"
+      },
+      "spec": {
+        "classification": "public",
+        "displayName": "Synthetic CLI sandbox",
+        "limits": {
+          "maxConcurrentTasks": 1,
+          "maxDelegationDepth": 0,
+          "maxTasksPerDay": 5
+        },
+        "members": [
+          "demo-cli"
+        ]
+      }
+    }
+  ],
+  "schemaVersion": 1,
+  "sources": {
+    "manifests/agents/claude-duet.yaml": "308f1cce6ac7c1fbee0ff31fdc488a73e89ae5042aa898706f427ebe96f46238",
+    "manifests/agents/demo-cli.yaml": "59450edfea97d190a772ba009ea977c3d3646a3973f592c6ae872e0f6490fcbf",
+    "manifests/agents/grok-bot.yaml": "196b5145a08095abd726b31ba2776815c7f2dc55ac83d1585a9b3a852f25ff3a",
+    "manifests/agents/local-mock.yaml": "3f969d8fa9e94d6eab33575e878aca713770c879d7289d715ae65ff2a51ed115",
+    "manifests/agents/meta-muse.yaml": "e60e69e1e38906f67eca329e25588b487ab1ceba275d5d9fa7b486f51b4cb3d2",
+    "manifests/agents/openai-dot.yaml": "4ef5a32822c22f8f4b910ceff8c593cb04f9cc72dcca2e0d459eb7e08892c1f6",
+    "manifests/policies/default.yaml": "5225426fd46e203428ee4f008d0b4d22e008b404d30ee0506431db5dbcfbe8e0",
+    "manifests/policies/demo-sandbox.yaml": "8bfc9078237c937de3e91a7359b845e7ceae4ff28aa72d6b0429e2b8c411990d",
+    "manifests/projects/default.yaml": "8fdda3e8f9d85b9393f086a6883239b0ea943d60c27e376fba852a4025a8c67a",
+    "manifests/projects/demo-sandbox.yaml": "e9b61f774664396769647deb2625d94e6e65d5e85bad74de8257e9667db95237"
+  }
+}
